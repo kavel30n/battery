@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Şarj Durumu — kablosuz cihazların pil seviyesi görev çubuğunda</title>
+<meta name="description" content="Kablosuz kulaklık, fare ve Bluetooth cihazlarınızın pil seviyesini Windows görev çubuğunda gösteren ücretsiz tray uygulaması.">
+<link rel="icon" href="icon.png">
+<meta property="og:title" content="Şarj Durumu">
+<meta property="og:description" content="Kablosuz cihazlarınızın pil seviyesi Windows görev çubuğunda.">
+<meta property="og:image" content="icon.png">
+<style>
+  :root {
+    --bg: #141416; --card: #1e1e21; --line: rgba(255,255,255,.08);
+    --text: #f2f2f4; --muted: #9a9aa2; --dim: #6e6e76;
+    --green: #34c759; --green-dark: #1fa84a; --blue: #4ca6ff;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+
+  header.wrap { padding-top: 72px; padding-bottom: 40px; text-align: center; }
+  .logo { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 12px 40px rgba(52,199,89,.25); }
+  h1 { font-size: 44px; line-height: 1.15; margin: 22px 0 10px; letter-spacing: -.5px; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 560px; margin: 0 auto; text-wrap: balance; }
+
+  .cta { margin-top: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: linear-gradient(180deg, var(--green), var(--green-dark));
+    color: #fff; font-weight: 600; font-size: 17px;
+    padding: 14px 28px; border-radius: 12px;
+    box-shadow: 0 6px 20px rgba(52,199,89,.3);
+    transition: transform .12s, box-shadow .12s;
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 10px 26px rgba(52,199,89,.38); }
+  .btn svg { width: 20px; height: 20px; }
+  .meta { color: var(--dim); font-size: 13.5px; }
+  .meta a { color: var(--muted); }
+
+  .shot { margin: 48px auto 0; max-width: 360px; }
+  .shot img { width: 100%; height: auto; display: block; border-radius: 16px; }
+  .caption { text-align: center; color: var(--dim); font-size: 13.5px; margin-top: 10px; }
+
+  section { padding: 56px 0 0; }
+  h2 { font-size: 24px; margin: 0 0 20px; letter-spacing: -.2px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .ico { font-size: 22px; line-height: 1; margin-bottom: 10px; display: block; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
+  .note { color: var(--muted); font-size: 14.5px; margin-top: 12px; }
+
+  ol { padding-left: 22px; margin: 0; }
+  ol li { margin-bottom: 8px; }
+  ol li::marker { color: var(--green); font-weight: 600; }
+  code { background: rgba(255,255,255,.07); padding: 2px 6px; border-radius: 5px; font-size: 14px; }
+
+  footer { margin-top: 72px; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 560px) {
+    header.wrap { padding-top: 48px; }
+    h1 { font-size: 34px; }
+    .lead { font-size: 17px; }
+    th, td { padding: 10px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <img class="logo" src="icon.png" alt="" width="96" height="96">
+  <h1>Şarj Durumu</h1>
+  <p class="lead">Kablosuz kulaklık, fare ve Bluetooth cihazlarınızın pil seviyesi her zaman Windows görev çubuğunda.</p>
+
+  <div class="cta">
+    <a class="btn" href="https://github.com/kavel30n/battery/releases/latest/download/SarjTray-Setup.exe">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+      Windows için indir
+    </a>
+    <div class="meta"><span id="ver">Windows 10 / 11 · ücretsiz</span> · <a href="https://github.com/kavel30n/battery/releases">tüm sürümler</a></div>
+  </div>
+
+  <figure class="shot">
+    <img src="toast.png" alt="Cihaz bağlanınca çıkan bildirim örnekleri: Arctis Nova 5 %79, Xbox kumandası %15 pil azaldı, Galaxy Buds2 Pro %54 şarj oluyor" width="704" height="481">
+    <figcaption class="caption">Cihaz bağlanınca köşede beliren kompakt bildirim</figcaption>
+  </figure>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Neler yapar?</h2>
+    <div class="grid">
+      <div class="card"><span class="ico">🔋</span><h3>Görev çubuğunda pil</h3><p>Simge, bağlı cihazlar arasındaki en düşük pil seviyesini gösterir.</p></div>
+      <div class="card"><span class="ico">📋</span><h3>Tek tıkla tüm cihazlar</h3><p>Şarj oluyor, kapalı ya da son bilinen değer: hepsi tek panelde.</p></div>
+      <div class="card"><span class="ico">🔔</span><h3>Bağlanma bildirimi</h3><p>Cihazı açtığınızda ya da bağladığınızda “Bağlandı · %79” bildirimi.</p></div>
+      <div class="card"><span class="ico">⚠️</span><h3>Pil uyarıları</h3><p>Pil azalınca, şarj dolunca ve şarja takılınca haber verir.</p></div>
+      <div class="card"><span class="ico">🚀</span><h3>Windows ile başlar</h3><p>Açılışta otomatik başlar, arka planda sessizce çalışır.</p></div>
+      <div class="card"><span class="ico">📦</span><h3>Kolay kurulum</h3><p>.NET ya da yönetici izni gerekmez; istediğiniz klasöre kurun.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Desteklenen cihazlar</h2>
+    <table>
+      <thead><tr><th>Bağlantı</th><th>Cihazlar</th></tr></thead>
+      <tbody>
+        <tr><td>Bluetooth</td><td>Windows’a pil bilgisi bildiren tüm cihazlar: kulaklıklar, oyun kumandaları, telefonlar, fare ve klavyeler</td></tr>
+        <tr><td>2.4 GHz USB alıcı</td><td>SteelSeries Arctis Nova 5 / 5X<br>Razer DeathAdder V2 X HyperSpeed</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Bluetooth cihazınızın pil yüzdesi Windows’un “Bluetooth ve cihazlar” ekranında görünüyorsa, Şarj Durumu’nda da görünür. USB alıcılı cihazlar markaya özel olduğu için tek tek ekleniyor; cihazınız için <a href="https://github.com/kavel30n/battery/issues">istekte bulunabilirsiniz</a>.</p>
+  </section>
+
+  <section>
+    <h2>Kurulum</h2>
+    <ol>
+      <li><a href="https://github.com/kavel30n/battery/releases/latest/download/SarjTray-Setup.exe">SarjTray-Setup.exe</a> dosyasını indirip çalıştırın.</li>
+      <li>Windows SmartScreen uyarı verirse <strong>Ek bilgi → Yine de çalıştır</strong> deyin (setup imzasız).</li>
+      <li>Kurulum klasörünü seçin; isterseniz “Windows açılışında otomatik başlat” seçeneğini işaretli bırakın.</li>
+      <li>Görev çubuğundaki simgeye tıklayın. Simge görünmüyorsa <code>^</code> taşma alanına bakın.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Şarj Durumu · açık kaynak</span>
+    <a href="https://github.com/kavel30n/battery">GitHub’da kaynak kod</a>
+  </div>
+</footer>
+
+<script>
+  // Son sürümün numarasını ve boyutunu göster (API'ye ulaşılamazsa sabit metin kalır)
+  fetch("https://api.github.com/repos/kavel30n/battery/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (!rel) return;
+      const asset = (rel.assets || []).find(a => a.name === "SarjTray-Setup.exe");
+      const size = asset ? ` · ${Math.round(asset.size / 1048576)} MB` : "";
+      document.getElementById("ver").textContent = `Sürüm ${rel.tag_name.replace(/^v/, "")} · Windows 10 / 11${size}`;
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ Kablosuz kulaklık, fare ve Bluetooth cihazlarınızın pil seviyesini Windows g
 
 **[SarjTray-Setup.exe dosyasını indir](https://github.com/kavel30n/battery/releases/latest/download/SarjTray-Setup.exe)**
 
-Tüm sürümler: [Releases](https://github.com/kavel30n/battery/releases)
+Tüm sürümler: [Releases](https://github.com/kavel30n/battery/releases) · Tanıtım sayfası: [kavel30n.github.io/battery](https://kavel30n.github.io/battery/)
 
 > Setup imzasız olduğu için Windows SmartScreen uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
 
