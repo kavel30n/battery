@@ -1,0 +1,39 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>SarjTray</RootNamespace>
+    <AssemblyName>SarjTray</AssemblyName>
+    <Product>Şarj Durumu</Product>
+    <Version>1.0.0</Version>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Company>Şarj Durumu</Company>
+    <Description>Kablosuz cihazların pil durumunu gösteren tray uygulaması</Description>
+  </PropertyGroup>
+
+  <!-- dotnet publish -c Release -p:SetupBuild=true : setup için tek dosya, .NET kurulumu gerektirmeyen exe -->
+  <PropertyGroup Condition="'$(SetupBuild)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <PublishDir>setup\publish\</PublishDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="setup\**" />
+    <None Remove="setup\**" />
+  </ItemGroup>
+
+</Project>
+

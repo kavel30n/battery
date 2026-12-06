@@ -1,0 +1,59 @@
+# Şarj Durumu
+
+Kablosuz kulaklık, fare ve Bluetooth cihazlarınızın pil seviyesini Windows görev çubuğunda gösteren küçük bir tray uygulaması.
+
+## ⬇️ İndir
+
+**[SarjTray-Setup.exe dosyasını indir](https://github.com/kavel30n/battery/releases/latest/download/SarjTray-Setup.exe)**
+
+Tüm sürümler: [Releases](https://github.com/kavel30n/battery/releases)
+
+> Setup imzasız olduğu için Windows SmartScreen uyarı verebilir: **Ek bilgi → Yine de çalıştır**.
+
+## Özellikler
+
+- Görev çubuğunda en düşük pil seviyesini gösteren simge
+- Tıklayınca tüm cihazları listeleyen panel (şarj oluyor / kapalı / son bilinen değer)
+- Cihaz bağlanınca ya da açılınca kompakt "Bağlandı · %79" bildirimi
+- Pil azalınca, şarj dolunca ve şarja takılınca bildirim
+- Windows açılışında otomatik başlatma
+- .NET kurulumu gerektirmez
+
+![Bağlanma bildirimi](docs/toast.png)
+
+## Desteklenen cihazlar
+
+| Cihaz | Bağlantı |
+|---|---|
+| SteelSeries Arctis Nova 5 / 5X | 2.4 GHz USB alıcı |
+| Razer DeathAdder V2 X HyperSpeed | 2.4 GHz HyperSpeed alıcı |
+| Pil bilgisi veren Bluetooth cihazları (kulaklık, kumanda, telefon…) | Bluetooth |
+
+## Kurulum
+
+1. `SarjTray-Setup.exe` dosyasını indirip çalıştırın.
+2. Kurulum klasörünü seçin (varsayılan: `%LOCALAPPDATA%\Programs\SarjTray`, yönetici izni gerekmez).
+3. İsterseniz "Windows açılışında otomatik başlat" ve masaüstü kısayolu seçeneklerini işaretleyin.
+
+Kaldırmak için: **Ayarlar → Uygulamalar → Şarj Durumu → Kaldır**.
+
+## Kaynaktan derleme
+
+Gerekenler: Windows 10/11, [.NET 10 SDK](https://dotnet.microsoft.com/download), setup için [Inno Setup 6](https://jrsoftware.org/isdl.php).
+
+```powershell
+dotnet run -c Release          # uygulamayı çalıştır
+.\setup\build-setup.ps1        # setup\Output\SarjTray-Setup.exe üretir
+```
+
+Geliştirme için komut satırı seçenekleri:
+
+| Seçenek | Açıklama |
+|---|---|
+| `--list` | Cihazları konsola yazar |
+| `--show` | Paneli açık başlatır |
+| `--toast-test` | Bağlanma bildirimini hemen gösterir |
+| `--toast-preview <png>` | Bildirim örneklerini PNG'ye çizer |
+| `--icon-preview <png>` | Tray simgesi örneklerini PNG'ye çizer |
+| `--export-ico <ico>` | Uygulama simgesini üretir |
+| `--probe <dosya> <sn>` | Razer alıcısının ham yanıtlarını kaydeder |
