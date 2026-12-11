@@ -352,6 +352,14 @@ public sealed class TrayController : IDisposable
     {
         if (!_settings.Phones.TryGetValue(r.Id, out var name) || name != r.Name)
         {
+            // Uygulama yeniden kurulunca telefon yeni bir kimlikle gelebilir: aynı adlı eski kaydı bununla değiştir,
+            // yoksa aynı telefon listede iki kez görünür.
+            if (name == null)
+                foreach (var old in _settings.Phones.Where(p => p.Key != r.Id && string.Equals(p.Value, r.Name, StringComparison.CurrentCultureIgnoreCase)).Select(p => p.Key).ToList())
+                {
+                    _settings.Phones.Remove(old);
+                    _phoneServer.Forget(old);
+                }
             _settings.Phones[r.Id] = r.Name;
             _settings.Save();
         }

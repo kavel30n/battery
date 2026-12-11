@@ -16,7 +16,18 @@ final class Prefs {
 
     Prefs(Context c) {
         p = c.getSharedPreferences("sarj", Context.MODE_PRIVATE);
-        if (!p.contains("phoneId")) p.edit().putString("phoneId", UUID.randomUUID().toString().replace("-", "").substring(0, 16)).apply();
+        // ANDROID_ID uygulama yeniden kurulsa da aynı kalır; böylece bilgisayar telefonu yeni bir cihaz sanmaz.
+        String stable = stableId(c);
+        if (stable != null && !stable.equals(p.getString("phoneId", null))) p.edit().putString("phoneId", stable).apply();
+        else if (!p.contains("phoneId")) p.edit().putString("phoneId", UUID.randomUUID().toString().replace("-", "").substring(0, 16)).apply();
+    }
+
+    private static String stableId(Context c) {
+        try {
+            String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
+            if (id == null || id.length() < 8 || id.equals("9774d56d682e549c")) return null;
+            return id.toLowerCase();
+        } catch (Exception e) { return null; }
     }
 
     boolean isPaired() { return p.getString("token", null) != null; }
