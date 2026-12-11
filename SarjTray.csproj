@@ -33,6 +33,18 @@
   <ItemGroup>
     <Compile Remove="setup\**" />
     <None Remove="setup\**" />
+    <Compile Remove="phone-app\**" />
+    <None Remove="phone-app\**" />
+    <EmbeddedResource Remove="phone-app\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+  </ItemGroup>
+
+  <!-- Android uygulaması (phone-app klasöründe derlenir): bilgisayar QR sayfasından telefona sunar -->
+  <ItemGroup Condition="Exists('phone-app\dist\SarjDurumu-Telefon.apk')">
+    <None Include="phone-app\dist\SarjDurumu-Telefon.apk" Link="SarjDurumu-Telefon.apk" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>

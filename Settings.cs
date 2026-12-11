@@ -21,6 +21,20 @@ public sealed class Settings
     /// <summary>Açılışta ve 6 saatte bir GitHub'da yeni sürüm var mı diye bak.</summary>
     public bool CheckUpdates { get; set; } = true;
 
+    // ---- Telefon (Wi-Fi) ----
+    /// <summary>Telefon sunucusu açık mı (ilk kez "Telefon ekle" denince açılır: telefonu olmayanlara güvenlik duvarı sorusu çıkmasın).</summary>
+    public bool PhoneServerEnabled { get; set; }
+    /// <summary>Telefonların raporlarını doğrulayan gizli anahtar (QR kodda bulunur). Sıfırlanınca tüm eşleşmeler düşer.</summary>
+    public string PhoneToken { get; set; } = NewToken();
+    /// <summary>Bu bilgisayarın kimliği: telefon, ağ adresi değişince bilgisayarı bununla bulur.</summary>
+    public string PcId { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    /// <summary>Eşleşmiş telefonlar (kimlik → ad).</summary>
+    public System.Collections.Generic.Dictionary<string, string> Phones { get; set; } = new();
+    /// <summary>Kaldırılan telefonlar: QR ile yeniden eşleşene kadar raporları kabul edilmez.</summary>
+    public System.Collections.Generic.List<string> RemovedPhones { get; set; } = new();
+
+    public static string NewToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+
     public static Settings Load()
     {
         try

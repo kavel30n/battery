@@ -25,6 +25,9 @@ public sealed class DeviceManager
     public IReadOnlyList<DeviceStatus> Current { get; private set; } = Array.Empty<DeviceStatus>();
     public DateTime LastUpdated { get; private set; }
 
+    /// <summary>Okuyucuların dışındaki cihazlar (ör. Wi-Fi ile pil bildiren telefonlar).</summary>
+    public Func<IEnumerable<DeviceStatus>>? ExtraDevices { get; set; }
+
     public async Task<IReadOnlyList<DeviceStatus>> RefreshAsync()
     {
         await _gate.WaitAsync();
@@ -42,6 +45,7 @@ public sealed class DeviceManager
             }));
 
             try { list.AddRange(await Task.Run(BluetoothReader.ReadAsync)); } catch (Exception ex) { App.Log(ex); }
+            try { if (ExtraDevices != null) list.AddRange(ExtraDevices()); } catch (Exception ex) { App.Log(ex); }
 
             var now = DateTime.Now;
             bool changed = false;

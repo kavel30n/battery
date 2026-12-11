@@ -114,6 +114,7 @@
       <div class="card"><span class="ico">🔔</span><h3>Bağlandı / koptu</h3><p>Cihazı açtığınızda, bağladığınızda ya da bağlantısı kesildiğinde haber verir.</p></div>
       <div class="card"><span class="ico">🎨</span><h3>Renk değişince uyarı</h3><p>Pil yeşilden turuncuya, kırmızıya ya da kritik seviyeye düşünce bildirim.</p></div>
       <div class="card"><span class="ico">⚡</span><h3>Şarj bildirimleri</h3><p>Şarja takıldı, tamamen doldu, şarjdan çıkarıldı; pili bitince de haber verir.</p></div>
+      <div class="card"><span class="ico">📱</span><h3>Telefonunuz da burada</h3><p>Aynı Wi-Fi’deki Android telefonu QR kodla eşleştirin; pili ve şarjı diğer cihazlarla birlikte görünür.</p></div>
       <div class="card"><span class="ico">⬇️</span><h3>Kendini günceller</h3><p>Yeni sürüm çıkınca bildirim gelir, simge mor güncelleme simgesiyle dönüşümlü yanıp söner; tek tıkla kurulur.</p></div>
       <div class="card"><span class="ico">🚀</span><h3>Windows ile başlar</h3><p>Açılışta otomatik başlar, arka planda sessizce çalışır.</p></div>
       <div class="card"><span class="ico">📦</span><h3>Kolay kurulum</h3><p>.NET ya da yönetici izni gerekmez; istediğiniz klasöre kurun.</p></div>
@@ -153,10 +154,22 @@
       <thead><tr><th>Bağlantı</th><th>Cihazlar</th></tr></thead>
       <tbody>
         <tr><td>Bluetooth</td><td>Windows’a pil bilgisi bildiren tüm cihazlar: kulaklıklar, oyun kumandaları, telefonlar, fare ve klavyeler</td></tr>
+        <tr><td>Wi-Fi</td><td>Android telefonlar (Android 8 ve üstü): Şarj Durumu telefon uygulaması ile, QR kodla eşleşme</td></tr>
         <tr><td>2.4 GHz USB alıcı</td><td>SteelSeries Arctis Nova 5 / 5X<br>Razer DeathAdder V2 X HyperSpeed</td></tr>
       </tbody>
     </table>
     <p class="note">Bluetooth cihazınızın pil yüzdesi Windows’un “Bluetooth ve cihazlar” ekranında görünüyorsa, Şarj Durumu’nda da görünür. USB alıcılı cihazlar markaya özel olduğu için tek tek ekleniyor; cihazınız için <a href="https://github.com/kavel30n/battery/issues">istekte bulunabilirsiniz</a>.</p>
+  </section>
+
+  <section>
+    <h2>Telefonu ekleme</h2>
+    <ol>
+      <li>Görev çubuğundaki simgeye sağ tıklayın ve <strong>Telefon ekle (QR kod)</strong> seçin.</li>
+      <li>QR kodu Android telefonun kamerasıyla okutun; açılan sayfadan <strong>Uygulamayı indir</strong> deyip kurun (uygulama doğrudan bilgisayarınızdan iner).</li>
+      <li>Aynı sayfada <strong>Bu bilgisayarla eşleştir</strong> düğmesine dokunun. Telefonun pili birkaç saniye içinde listede görünür.</li>
+      <li>Uygulamadaki <strong>Pil optimizasyonunu kapat</strong> düğmesiyle, ekran kapalıyken de bağlantının sürmesini sağlayın.</li>
+    </ol>
+    <p class="note">Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. Pil bilgisi yalnızca yerel ağda paylaşılır, internete gönderilmez. Bilgisayarın IP adresi değişirse telefon onu ağda kendiliğinden yeniden bulur.</p>
   </section>
 
   <section>

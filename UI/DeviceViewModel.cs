@@ -38,8 +38,8 @@ public sealed class DeviceViewModel
             _ => "",
         };
 
-        // Bluetooth simgesi ya da kablosuz alıcı simgesi
-        SourceGlyph = d.Source == "Bluetooth" ? "" : "";
+        // Bluetooth simgesi, Wi-Fi (telefon) ya da kablosuz alıcı simgesi
+        SourceGlyph = d.Source == "Wi-Fi" ? "" : d.Source == "Bluetooth" ?"" : "";
 
         LevelText = hasLevel ? $"%{level}" : "—";
         IsCharging = d.State == PowerState.Charging;

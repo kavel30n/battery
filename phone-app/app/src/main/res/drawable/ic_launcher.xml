@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Masaüstü uygulamasıyla aynı: yeşil kutu içinde pil -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#22A84A" android:pathData="M24,14h60a10,10 0 0 1 10,10v60a10,10 0 0 1 -10,10h-60a10,10 0 0 1 -10,-10v-60a10,10 0 0 1 10,-10z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M30,40h44a4,4 0 0 1 4,4v20a4,4 0 0 1 -4,4h-44a4,4 0 0 1 -4,-4v-20a4,4 0 0 1 4,-4zM33,47v14h26v-14z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M80,48h4v12h-4z" />
+</vector>

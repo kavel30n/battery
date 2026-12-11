@@ -1,0 +1,38 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.sarjdurumu.telefon"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.sarjdurumu.telefon"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Yan yükleme (sideload) için: setup'la gelen APK hep aynı anahtarla imzalanır,
+            // böylece yeni sürüm eskisinin üzerine kurulabilir.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Derlenen APK'yı Windows uygulamasının alacağı yere kopyala: phone-app/dist/SarjDurumu-Telefon.apk
+tasks.register("dist", Copy) {
+    dependsOn "assembleRelease"
+    from(layout.buildDirectory.dir("outputs/apk/release")) { include "*.apk" }
+    into(rootProject.layout.projectDirectory.dir("dist"))
+    rename { "SarjDurumu-Telefon.apk" }
+}

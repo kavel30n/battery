@@ -4,3 +4,4 @@ obj/
 *.user
 setup/publish/
 setup/Output/
+phone-app/dist/

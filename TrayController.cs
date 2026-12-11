@@ -10,6 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using SarjTray.Devices;
+using SarjTray.Phone;
 using SarjTray.UI;
 using Forms = System.Windows.Forms;
 
@@ -61,6 +62,10 @@ public sealed class TrayController : IDisposable
     bool _iconCharging;
     string _deviceTooltip = "Şarj Durumu";
 
+    // ---- Telefon (Wi-Fi) ----
+    readonly PhoneServer _phoneServer;
+    PhonePairWindow? _pairWindow;
+
     public TrayController(bool showOnStart = false, bool menuOnStart = false)
     {
         _tray.Text = "Şarj Durumu";
@@ -74,6 +79,16 @@ public sealed class TrayController : IDisposable
         _toast.Clicked += (_, _) => { if (!_popup.IsVisible) TogglePopup(); };
         _notifier.StateChanged += LogState;
         _toast.UpdateClicked += (_, _) => _ = InstallUpdateAsync();
+
+        _phoneServer = new PhoneServer(() => _settings.PhoneToken, _settings.PcId);
+        _phoneServer.SetBlocked(_settings.RemovedPhones);
+        _phoneServer.Reported += r => Application.Current.Dispatcher.BeginInvoke(() => OnPhoneReported(r));
+        _phoneServer.Unblocked += id => Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            if (_settings.RemovedPhones.Remove(id)) _settings.Save();
+        });
+        _manager.ExtraDevices = PhoneDevices;
+        if (_settings.PhoneServerEnabled) _phoneServer.Start();
 
         _updateCheck.Tick += async (_, _) =>
         {
@@ -107,6 +122,8 @@ public sealed class TrayController : IDisposable
             await RefreshAsync();
             if (show) { _popup.StayOpen = true; TogglePopup(); }
             if (menu) ShowMenu();
+            // SarjTray.exe --pair : "Telefon ekle" penceresini açık başlat
+            if (Environment.GetCommandLineArgs().Contains("--pair")) ShowPairWindow();
             // SarjTray.exe --toast-test : bağlı cihazlar için bağlanma bildirimini hemen göster (test için)
             if (Environment.GetCommandLineArgs().Contains("--toast-test"))
                 _toast.ShowDevices(_manager.Current.Where(d => d.IsActive && d.Level != null));
@@ -147,7 +164,8 @@ public sealed class TrayController : IDisposable
         }
 
         AddItem("Cihazları göster", "", TogglePopup);
-        AddItem("Şimdi yenile", "", () => _ = RefreshAsync());
+        AddItem(_settings.Phones.Count == 0 ? "Telefon ekle (QR kod)…" : "Telefonlar…", "", ShowPairWindow);
+        AddItem("Şimdi yenile","", () => _ = RefreshAsync());
         _menu.Items.Add(new Separator());
 
         // Bildirim tercihleri
@@ -309,6 +327,94 @@ public sealed class TrayController : IDisposable
     void ApplyTooltip() =>
         _tray.Text = Truncate(_update != null ? $"Güncelleme var: sürüm {_update.Version}\n{_deviceTooltip}" : _deviceTooltip);
 
+    // ---------- Telefon (Wi-Fi) ----------
+
+    /// <summary>Eşleşmiş telefonları cihaz listesine ekler; uzun süre rapor gelmeyen telefon "bağlı değil" görünür.</summary>
+    IEnumerable<DeviceStatus> PhoneDevices()
+    {
+        var reports = _phoneServer.Reports.ToDictionary(r => r.Id);
+        var now = DateTime.Now;
+        foreach (var (id, savedName) in _settings.Phones.ToList())
+        {
+            reports.TryGetValue(id, out var r);
+            string name = r?.Name ?? savedName;
+            if (r != null && now - r.Time < PhoneServer.OfflineAfter)
+            {
+                var state = r.Full ? PowerState.Full : r.Charging ? PowerState.Charging : PowerState.Discharging;
+                yield return new DeviceStatus("phone:" + id, name, DeviceKind.Phone, r.Level, state, true, "Wi-Fi");
+            }
+            else
+                yield return new DeviceStatus("phone:" + id, name, DeviceKind.Phone, null, PowerState.Disconnected, true, "Wi-Fi");
+        }
+    }
+
+    void OnPhoneReported(PhoneReport r)
+    {
+        if (!_settings.Phones.TryGetValue(r.Id, out var name) || name != r.Name)
+        {
+            _settings.Phones[r.Id] = r.Name;
+            _settings.Save();
+        }
+        _pairWindow?.Reload();
+        // Bildirimler hemen çıksın: kısa gecikmeyle yenile (art arda raporlar tek yenilemede birleşir)
+        _deviceChangeDebounce.Stop();
+        _deviceChangeDebounce.Start();
+    }
+
+    void ShowPairWindow()
+    {
+        _popup.HidePopup();
+        // İlk kullanımda sunucuyu aç ve anahtarı kalıcı yap
+        if (!_settings.PhoneServerEnabled) _settings.PhoneServerEnabled = true;
+        _settings.Save();
+        if (!_phoneServer.IsRunning) _phoneServer.Start();
+        if (_phoneServer.Error != null)
+        {
+            MessageBox.Show(_phoneServer.Error, "Şarj Durumu", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_pairWindow != null) { _pairWindow.Activate(); return; }
+        _pairWindow = new PhonePairWindow(
+            url: () => _phoneServer.IsRunning && PhoneServer.LocalAddresses().FirstOrDefault() is System.Net.IPAddress ip ? _phoneServer.PairUrl(ip) : null,
+            phones: PhoneList,
+            reset: () =>
+            {
+                _settings.PhoneToken = Settings.NewToken();
+                _settings.Phones.Clear();
+                _settings.RemovedPhones.Clear();
+                _settings.Save();
+                _phoneServer.SetBlocked(Array.Empty<string>());
+                _phoneServer.ForgetAll();
+                _ = RefreshAsync();
+            },
+            remove: id =>
+            {
+                _settings.Phones.Remove(id);
+                if (!_settings.RemovedPhones.Contains(id)) _settings.RemovedPhones.Add(id);
+                _settings.Save();
+                _phoneServer.Block(id);
+                _ = RefreshAsync();
+            });
+        _pairWindow.Closed += (_, _) => _pairWindow = null;
+        _pairWindow.Show();
+        _pairWindow.Activate();
+    }
+
+    IReadOnlyList<(string Id, string Name, string Status)> PhoneList()
+    {
+        var reports = _phoneServer.Reports.ToDictionary(r => r.Id);
+        var now = DateTime.Now;
+        return _settings.Phones.Select(p =>
+        {
+            reports.TryGetValue(p.Key, out var r);
+            string status = r == null ? "Henüz rapor gelmedi (telefon aynı Wi-Fi'de mi?)"
+                : now - r.Time >= PhoneServer.OfflineAfter ? $"Bağlı değil · son %{r.Level}, {DeviceViewModel.Relative(r.Time)}"
+                : $"%{r.Level}{(r.Full ? " · tam dolu" : r.Charging ? " · şarj oluyor" : "")} · {DeviceViewModel.Relative(r.Time)}";
+            return (p.Key, r?.Name ?? p.Value, status);
+        }).ToList();
+    }
+
     // ---------- Güncelleme ----------
 
     async Task CheckForUpdateAsync(bool manual)
@@ -425,6 +531,8 @@ public sealed class TrayController : IDisposable
         _poll.Stop();
         _updateCheck.Stop();
         _iconBlink.Stop();
+        _phoneServer.Dispose();
+        _pairWindow?.Close();
         _tray.Visible = false;
         _tray.Dispose();
         _icon?.Dispose();

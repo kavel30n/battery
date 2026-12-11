@@ -42,6 +42,8 @@ Name: "desktopicon"; Description: "Masaüstüne kısayol oluştur"; GroupDescrip
 
 [Files]
 Source: "publish\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+; Android uygulaması: bilgisayar QR sayfasından telefona sunar
+Source: "publish\SarjDurumu-Telefon.apk"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -55,9 +57,16 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "SarjTray"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
+; Telefon bağlantısı için güvenlik duvarı izni (yalnızca özel ağlar; yönetici kurulumunda). Kullanıcı kurulumunda
+; Windows ilk "Telefon ekle"de izni kendisi sorar. Yeniden kurulumda kural çoğalmasın diye önce silinir.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Sarj Durumu - telefon"""; Flags: runhidden; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Sarj Durumu - telefon"" dir=in action=allow program=""{app}\{#AppExe}"" enable=yes profile=private"; Flags: runhidden; Check: IsAdminInstallMode
 Filename: "{app}\{#AppExe}"; Description: "{#AppName} uygulamasını şimdi başlat"; Flags: nowait postinstall skipifsilent
 ; Uygulama içinden yapılan sessiz güncellemeden sonra uygulamayı yeniden aç
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Sarj Durumu - telefon"""; Flags: runhidden; RunOnceId: "FirewallRule"; Check: IsAdminInstallMode
 
 [UninstallDelete]
 ; Pil geçmişi
