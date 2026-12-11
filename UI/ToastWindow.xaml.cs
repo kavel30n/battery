@@ -11,17 +11,19 @@ using SarjTray.Devices;
 namespace SarjTray.UI;
 
 /// <summary>
-/// Cihaz bağlanınca görev çubuğu köşesinde birkaç saniye görünen kompakt bildirim.
-/// Fare üzerindeyken kapanmaz; tıklanınca ana paneli açar.
+/// Cihaz bağlanınca, koptuğunda ya da pil/şarj durumu değişince görev çubuğu köşesinde
+/// birkaç saniye görünen kompakt bildirim. Fare üzerindeyken kapanmaz; tıklanınca ana paneli açar.
 /// </summary>
 public partial class ToastWindow : Window
 {
     static readonly TimeSpan Duration = TimeSpan.FromSeconds(5);
+    /// <summary>Pil azaldı / bitti gibi önemli bildirimler daha uzun kalır.</summary>
+    static readonly TimeSpan ImportantDuration = TimeSpan.FromSeconds(9);
 
     public event EventHandler? Clicked;
 
     readonly DispatcherTimer _hideTimer = new() { Interval = Duration };
-    readonly List<DeviceStatus> _items = new();
+    readonly List<DeviceEvent> _items = new();
     bool _closing;
 
     public ToastWindow()
@@ -33,25 +35,29 @@ public partial class ToastWindow : Window
         MouseLeftButtonUp += (_, _) => { HideNow(); Clicked?.Invoke(this, EventArgs.Empty); };
     }
 
-    public static string StatusFor(DeviceStatus d) => d.State switch
-    {
-        PowerState.Charging => "Bağlandı · şarj oluyor",
-        PowerState.Full => "Bağlandı · tam dolu",
-        _ when d.Level <= DeviceViewModel.LowThreshold => "Bağlandı · pil azaldı",
-        _ => "Bağlandı",
-    };
+    /// <summary>Bağlanma bildirimi gösterir (--toast-test için).</summary>
+    public void ShowDevices(IEnumerable<DeviceStatus> devices) =>
+        ShowEvents(devices.Select(d => new DeviceEvent(d, NotificationEngine.ConnectedStatus(d), NotificationEngine.ConnectedTone(d),
+            NotifyCategory.Connection, 1, Live: true)));
 
-    /// <summary>Yeni bağlanan cihazları gösterir (açıksa listeye ekler).</summary>
-    public void ShowDevices(IEnumerable<DeviceStatus> devices)
+    /// <summary>Bildirimleri gösterir (açıksa listeye ekler; aynı cihazın eski kartının yerini alır).</summary>
+    public void ShowEvents(IEnumerable<DeviceEvent> events)
     {
+        var list = events.ToList();
+        if (list.Count == 0) return;
+
         bool wasVisible = IsVisible && !_closing;
         if (!wasVisible) _items.Clear();
-        foreach (var d in devices)
+        foreach (var e in list)
         {
-            _items.RemoveAll(x => x.Id == d.Id);
-            _items.Add(d);
+            _items.RemoveAll(x => x.Device.Id == e.Device.Id);
+            _items.Add(e);
         }
         Render();
+
+        // Süre: açık kartlardan biri önemliyse uzun
+        var duration = _items.Any(e => e.Important) ? ImportantDuration : Duration;
+        if (_hideTimer.Interval != duration) _hideTimer.Interval = duration;
 
         _closing = false;
         BeginAnimation(OpacityProperty, null);
@@ -81,13 +87,16 @@ public partial class ToastWindow : Window
         bool changed = false;
         for (int i = 0; i < _items.Count; i++)
         {
-            var now = devices.FirstOrDefault(d => d.Id == _items[i].Id);
-            if (now != null && now.IsActive && now != _items[i]) { _items[i] = now; changed = true; }
+            var e = _items[i];
+            var now = devices.FirstOrDefault(d => d.Id == e.Device.Id);
+            if (now == null || !now.IsActive || !e.Device.IsActive || now == e.Device) continue;
+            _items[i] = e with { Device = now, Status = e.Live ? NotificationEngine.ConnectedStatus(now) : e.Status };
+            changed = true;
         }
         if (changed) Render();
     }
 
-    void Render() => List.ItemsSource = _items.Select(d => new DeviceViewModel(d, StatusFor(d))).ToList();
+    void Render() => List.ItemsSource = _items.Select(e => new DeviceViewModel(e.Device, e.Status, e.Tone)).ToList();
 
     void Restart()
     {
@@ -127,7 +136,7 @@ public partial class ToastWindow : Window
         Top = Math.Round(taskbarTop ? wa.Top * sy : wa.Bottom * sy - ActualHeight);
     }
 
-    /// <summary>Tasarım kontrolü için: örnek bildirimleri PNG'ye çizer (pencere açmadan).</summary>
+    /// <summary>Tasarım kontrolü için: örnek bağlanma bildirimlerini PNG'ye çizer (pencere açmadan).</summary>
     public static void SavePreview(string path)
     {
         var t = new ToastWindow();
@@ -136,9 +145,32 @@ public partial class ToastWindow : Window
             new DeviceStatus("a", "SteelSeries Arctis Nova 5", DeviceKind.Headset, 79, PowerState.Discharging, true, "USB alıcı"),
             new DeviceStatus("b", "Xbox Wireless Controller", DeviceKind.Gamepad, 15, PowerState.Discharging, true, "Bluetooth"),
             new DeviceStatus("c", "Galaxy Buds2 Pro", DeviceKind.Headset, 54, PowerState.Charging, true, "Bluetooth"),
-        });
-        t.Render();
+        }.Select(d => new DeviceEvent(d, NotificationEngine.ConnectedStatus(d),
+            NotificationEngine.ConnectedTone(d), NotifyCategory.Connection, 1)));
+        SaveImage(t, path);
+    }
 
+    /// <summary>Tasarım kontrolü için: pil/şarj olay bildirimi örneklerini PNG'ye çizer.</summary>
+    public static void SaveAlertsPreview(string path)
+    {
+        var t = new ToastWindow();
+        t._items.AddRange(new[]
+        {
+            new DeviceEvent(new DeviceStatus("a", "SteelSeries Arctis Nova 5", DeviceKind.Headset, 100, PowerState.Full, true, "USB alıcı"),
+                "Tamamen şarj oldu · kabloyu çıkarabilirsiniz", ToastTone.Good, NotifyCategory.Charging, 5),
+            new DeviceEvent(new DeviceStatus("b", "Razer DeathAdder V2 X HyperSpeed", DeviceKind.Mouse, 49, PowerState.Discharging, true, "HyperSpeed alıcı"),
+                "Turuncu seviyeye düştü", ToastTone.Warn, NotifyCategory.Level, 3),
+            new DeviceEvent(new DeviceStatus("c", "Xbox Wireless Controller", DeviceKind.Gamepad, 9, PowerState.Discharging, true, "Bluetooth"),
+                "Pil kritik · hemen şarja takın", ToastTone.Bad, NotifyCategory.Level, 4),
+            new DeviceEvent(new DeviceStatus("d", "Galaxy Buds2 Pro", DeviceKind.Headset, 62, PowerState.Disconnected, true, "Bluetooth"),
+                "Bağlantı kesildi", ToastTone.Muted, NotifyCategory.Connection, 2),
+        });
+        SaveImage(t, path);
+    }
+
+    static void SaveImage(ToastWindow t, string path)
+    {
+        t.Render();
         var root = (FrameworkElement)t.Content;
         t.Content = null;
         var host = new System.Windows.Controls.Border

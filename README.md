@@ -14,12 +14,15 @@ Tüm sürümler: [Releases](https://github.com/kavel30n/battery/releases) · Tan
 
 - Görev çubuğunda en düşük pil seviyesini gösteren simge
 - Tıklayınca tüm cihazları listeleyen panel (şarj oluyor / kapalı / son bilinen değer)
-- Cihaz bağlanınca ya da açılınca kompakt "Bağlandı · %79" bildirimi
-- Pil azalınca, şarj dolunca ve şarja takılınca bildirim
+- Cihaz bağlanınca, açılınca ya da bağlantısı kesilince kompakt bildirim
+- Pil rengi değişince bildirim: yeşil (%50+) → turuncu (%21–49) → kırmızı (%11–20) → kritik (%10 ve altı, 15 dk'da bir hatırlatma)
+- Pil kritikken cihaz kapanırsa "Pili bitti" bildirimi
+- Şarja takıldı, turuncu/yeşil seviyeye çıktı, tamamen doldu, şarjdan çıkarıldı bildirimleri
+- Önemli bildirimlerde ses; her bildirim türü sağ tık menüsünden ayrı ayrı kapatılabilir
 - Windows açılışında otomatik başlatma
 - .NET kurulumu gerektirmez
 
-![Bağlanma bildirimi](docs/toast.png)
+![Bağlanma bildirimi](docs/toast.png) ![Pil ve şarj bildirimleri](docs/alerts.png)
 
 ## Desteklenen cihazlar
 
@@ -54,6 +57,8 @@ Geliştirme için komut satırı seçenekleri:
 | `--show` | Paneli açık başlatır |
 | `--toast-test` | Bağlanma bildirimini hemen gösterir |
 | `--toast-preview <png>` | Bildirim örneklerini PNG'ye çizer |
+| `--alerts-preview <png>` | Pil/şarj bildirimi örneklerini PNG'ye çizer |
+| `--simulate` | Bildirim senaryolarını sahte okumalarla dener |
 | `--icon-preview <png>` | Tray simgesi örneklerini PNG'ye çizer |
 | `--export-ico <ico>` | Uygulama simgesini üretir |
 | `--probe <dosya> <sn>` | Razer alıcısının ham yanıtlarını kaydeder |

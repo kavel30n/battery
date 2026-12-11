@@ -8,18 +8,19 @@ namespace SarjTray.UI;
 
 public sealed class DeviceViewModel
 {
-    public const int LowThreshold = 20;
+    public const int LowThreshold = BatteryBands.RedMax;
 
     static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
     static readonly Brush Green = Freeze(Color.FromRgb(0x34, 0xC7, 0x59));
     static readonly Brush Amber = Freeze(Color.FromRgb(0xFF, 0xB0, 0x20));
     static readonly Brush Red = Freeze(Color.FromRgb(0xFF, 0x5A, 0x5F));
     static readonly Brush Gray = Freeze(Color.FromRgb(0x9A, 0x9A, 0xA0));
+    static readonly Brush Light = Freeze(Color.FromRgb(0xC8, 0xC8, 0xCE));
     static readonly Brush DimBar = Freeze(Color.FromRgb(0x6A, 0x6A, 0x72));
 
     static Brush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
-    public DeviceViewModel(DeviceStatus d, string? statusOverride = null)
+    public DeviceViewModel(DeviceStatus d, string? statusOverride = null, ToastTone? tone = null)
     {
         Name = ShortName(d.Name);
         Brand = d.Name.Length > Name.Length ? d.Name[..^Name.Length].Trim() : "";
@@ -44,7 +45,13 @@ public sealed class DeviceViewModel
         IsCharging = d.State == PowerState.Charging;
         ShowBolt = d.IsCharging;
 
-        Brush levelBrush = level <= LowThreshold ? Red : level <= 40 ? Amber : Green;
+        // Tray simgesi ve bildirimlerle aynı eşikler (BatteryBands)
+        Brush levelBrush = BatteryBands.For(level) switch
+        {
+            BatteryBand.Critical or BatteryBand.Red => Red,
+            BatteryBand.Amber => Amber,
+            _ => Green,
+        };
 
         // Cihaz canlı değilse: "son bilinen %68 · 25 dk önce"
         string lastKnown = !hasLevel ? ""
@@ -66,7 +73,15 @@ public sealed class DeviceViewModel
         if (statusOverride != null)
         {
             StatusText = statusOverride;
-            StatusBrush = d.IsCharging ? Green : level <= LowThreshold ? Red : Freeze(Color.FromRgb(0xC8, 0xC8, 0xCE));
+            StatusBrush = tone switch
+            {
+                ToastTone.Good => Green,
+                ToastTone.Warn => Amber,
+                ToastTone.Bad => Red,
+                ToastTone.Muted => Gray,
+                ToastTone.Neutral => Light,
+                _ => d.IsCharging ? Green : level <= LowThreshold ? Red : Light,
+            };
         }
         else if (d.Note != null) StatusText += " · " + d.Note;
 
@@ -76,9 +91,16 @@ public sealed class DeviceViewModel
         FilledWidth = new GridLength(shown, GridUnitType.Star);
         EmptyWidth = new GridLength(100 - shown, GridUnitType.Star);
         LevelBrush = d.IsActive ? (d.IsCharging ? Green : levelBrush) : Gray;
-        IconBackground = d.IsCharging ? Freeze(Color.FromArgb(0x33, 0x34, 0xC7, 0x59))
+        IconBackground = tone switch
+        {
+            ToastTone.Good => Freeze(Color.FromArgb(0x33, 0x34, 0xC7, 0x59)),
+            ToastTone.Warn => Freeze(Color.FromArgb(0x33, 0xFF, 0xB0, 0x20)),
+            ToastTone.Bad => Freeze(Color.FromArgb(0x33, 0xFF, 0x5A, 0x5F)),
+            ToastTone.Muted => Freeze(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            _ => null,
+        } ?? (d.IsCharging ?Freeze(Color.FromArgb(0x33, 0x34, 0xC7, 0x59))
                        : d.IsActive && level <= LowThreshold ? Freeze(Color.FromArgb(0x33, 0xFF, 0x5A, 0x5F))
-                       : Freeze(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
+                       : Freeze(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)));
         CardOpacity = d.IsActive ? 1.0 : 0.72;
     }
 

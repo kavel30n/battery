@@ -48,8 +48,8 @@ public static class TrayIconRenderer
     public static Color Background(int? level, bool charging) =>
         level is not int l ? Gray
         : charging ? Blue
-        : l <= 20 ? Red
-        : l < 50 ? Amber
+        : SarjTray.Devices.BatteryBands.For(l) <= SarjTray.Devices.BatteryBand.Red ? Red
+        : SarjTray.Devices.BatteryBands.For(l) == SarjTray.Devices.BatteryBand.Amber ? Amber
         : Green;
 
     public static Icon Render(int? level, bool charging)

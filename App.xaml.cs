@@ -82,6 +82,25 @@ public partial class App : Application
             return;
         }
 
+        // SarjTray.exe --alerts-preview <dosya.png> : pil/şarj olay bildirimi örneklerini çizer
+        int ai = Array.IndexOf(e.Args, "--alerts-preview");
+        if (ai >= 0 && ai + 1 < e.Args.Length)
+        {
+            UI.ToastWindow.SaveAlertsPreview(e.Args[ai + 1]);
+            Shutdown();
+            return;
+        }
+
+        // SarjTray.exe --simulate : bildirim senaryolarını sahte okumalarla çalıştırıp konsola yazar (test için)
+        if (e.Args.Contains("--simulate"))
+        {
+            AttachConsole(-1);
+            Console.WriteLine();
+            NotificationSimulator.Run(Console.Out);
+            Shutdown();
+            return;
+        }
+
         _mutex = new Mutex(true, "SarjTray_SingleInstance", out bool created);
         if (!created) { Shutdown(); return; }
 

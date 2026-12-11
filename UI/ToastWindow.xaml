@@ -8,7 +8,7 @@
         FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="#F2F2F4"
         UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
 
-    <!-- Bluetooth cihazı bağlanınca görev çubuğunun üstünde birkaç saniye görünen kompakt kart -->
+    <!-- Cihaz bağlanınca/kopunca ya da pil ve şarj durumu değişince görev çubuğunun üstünde birkaç saniye görünen kompakt kart -->
     <Window.Resources>
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
@@ -37,11 +37,12 @@
                             <TextBlock FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                                 <Run Text="{Binding Name, Mode=OneWay}"/><Run Text="{Binding Brand, Mode=OneWay, StringFormat='{}  {0}'}" FontSize="11" FontWeight="Normal" Foreground="#7A7A82"/>
                             </TextBlock>
-                            <StackPanel Orientation="Horizontal" Margin="0,1,0,6">
-                                <TextBlock Text="{Binding SourceGlyph}" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="#4CA6FF"
-                                           VerticalAlignment="Center" Margin="0,1,5,0"/>
-                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
+                            <DockPanel Margin="0,1,0,6">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding SourceGlyph}" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="#4CA6FF"
+                                           VerticalAlignment="Top" Margin="0,3,5,0"/>
+                                <!-- Olay metinleri uzun olabilir: kesmek yerine alt satıra geç -->
+                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11.5" TextWrapping="Wrap"/>
+                            </DockPanel>
                             <Grid Height="4">
                                 <Border CornerRadius="2" Background="#22FFFFFF"/>
                                 <Grid>

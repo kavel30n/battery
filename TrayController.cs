@@ -22,8 +22,6 @@ public sealed class TrayController : IDisposable
     // (tam okuma ~0,1-0,3 sn sürüyor, bu sıklık sorun değil)
     static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
     static readonly TimeSpan OpenInterval = TimeSpan.FromSeconds(3);
-    /// <summary>Fare bu kadar süre ulaşılamaz kaldıysa (kapatıldı ya da uzun süre uyudu) dönüşünde bildirim göster.</summary>
-    static readonly TimeSpan AwayThreshold = TimeSpan.FromSeconds(10);
 
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
 
@@ -34,10 +32,8 @@ public sealed class TrayController : IDisposable
     readonly DispatcherTimer _poll = new() { Interval = PollInterval };
     readonly DispatcherTimer _deviceChangeDebounce = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer _connectRecheck = new() { Interval = TimeSpan.FromSeconds(4) };
-    readonly HashSet<string> _lowNotified = new();
-    readonly HashSet<string> _fullNotified = new();
-    readonly Dictionary<string, PowerState> _lastState = new();
-    readonly Dictionary<string, DateTime> _stateSince = new();
+    readonly NotificationEngine _notifier = new();
+    readonly Settings _settings = Settings.Load();
     readonly ContextMenu _menu;
     Window? _menuHost;
     System.Drawing.Icon? _icon;
@@ -55,6 +51,7 @@ public sealed class TrayController : IDisposable
         _popup.RefreshRequested += async (_, _) => await RefreshAsync();
         _popup.ExitRequested += (_, _) => Application.Current.Shutdown();
         _toast.Clicked += (_, _) => { if (!_popup.IsVisible) TogglePopup(); };
+        _notifier.StateChanged += LogState;
 
         // Cihaz takılıp çıkarılınca otomatik yenile
         var hwnd = new WindowInteropHelper(_popup).EnsureHandle();
@@ -111,6 +108,15 @@ public sealed class TrayController : IDisposable
         AddItem("Cihazları göster", "", TogglePopup);
         AddItem("Şimdi yenile", "", () => _ = RefreshAsync());
         _menu.Items.Add(new Separator());
+
+        // Bildirim tercihleri
+        _menu.Items.Add(new MenuItem { Header = "Bildirimler", Tag = "", IsEnabled = false });
+        AddToggle("Bağlandı / bağlantı kesildi", () => _settings.NotifyConnection, v => _settings.NotifyConnection = v);
+        AddToggle("Pil seviyesi (renk değişince)", () => _settings.NotifyLevel, v => _settings.NotifyLevel = v);
+        AddToggle("Şarj takıldı / çıkarıldı / doldu", () => _settings.NotifyCharging, v => _settings.NotifyCharging = v);
+        AddToggle("Önemli bildirimlerde ses", () => _settings.Sound, v => _settings.Sound = v);
+        _menu.Items.Add(new Separator());
+
         var auto = new MenuItem { Header = "Windows ile başlat", IsCheckable = true, IsChecked = AutoStart.IsEnabled() };
         auto.Click += (_, _) => AutoStart.Set(auto.IsChecked);
         _menu.Items.Add(auto);
@@ -134,6 +140,13 @@ public sealed class TrayController : IDisposable
     {
         var item = new MenuItem { Header = header, Tag = glyph };
         item.Click += (_, _) => action();
+        _menu.Items.Add(item);
+    }
+
+    void AddToggle(string header, Func<bool> get, Action<bool> set)
+    {
+        var item = new MenuItem { Header = header, IsCheckable = true, IsChecked = get() };
+        item.Click += (_, _) => { set(item.IsChecked); _settings.Save(); };
         _menu.Items.Add(item);
     }
 
@@ -243,58 +256,28 @@ public sealed class TrayController : IDisposable
 
     void Notify(IReadOnlyList<DeviceStatus> devices)
     {
-        var connected = new List<DeviceStatus>();
-        foreach (var d in devices)
+        var events = _notifier.Process(devices, DateTime.Now, initial: _firstRefresh)
+            .Where(e => e.Category switch
+            {
+                NotifyCategory.Connection => _settings.NotifyConnection,
+                NotifyCategory.Level => _settings.NotifyLevel,
+                NotifyCategory.Charging => _settings.NotifyCharging,
+                _ => true,
+            })
+            .ToList();
+        if (events.Count == 0) return;
+
+        _toast.ShowEvents(events);
+
+        if (_settings.Sound)
         {
-            _lastState.TryGetValue(d.Id, out var prev);
-            bool hadPrev = _lastState.ContainsKey(d.Id);
-            _lastState[d.Id] = d.State;
-            var now = DateTime.Now;
-            var since = _stateSince.TryGetValue(d.Id, out var s) ? s : now;
-            if (!hadPrev || prev != d.State)
-            {
-                _stateSince[d.Id] = now;
-                LogState($"{d.Name}: {(hadPrev ? prev.ToString() : "-")} → {d.State} (%{d.Level}, önceki durumda {(now - since).TotalSeconds:0} sn)");
-            }
-
-            // Cihaz bağlandı: Bluetooth cihazı bağlandı/yeni eşleşti, alıcılı kulaklık açıldı ya da
-            // fare geri geldi. Razer alıcısı "kapalı" ile "uykuda"yı ayırt edemiyor; kısa uykular
-            // bildirim çıkarmasın diye en az AwayThreshold kadar ulaşılamamış olmalı.
-            bool cameBack = prev is PowerState.Disconnected or PowerState.Off
-                         || (prev == PowerState.Asleep && now - since >= AwayThreshold);
-            if (!_firstRefresh && d.IsActive && d.Level != null && (!hadPrev || cameBack))
-                connected.Add(d);
-            if (d.Level is not int level || !d.IsActive) continue;
-            string name = DeviceViewModel.ShortName(d.Name);
-
-            // Pil azaldı
-            if (d.State == PowerState.Discharging && level <= DeviceViewModel.LowThreshold)
-            {
-                if (_lowNotified.Add(d.Id))
-                    Balloon($"{name} pili azaldı", $"Kalan pil %{level}. " + (d.Rechargeable ? "Şarja takmayı unutmayın." : "Pili değiştirmeniz gerekebilir."), Forms.ToolTipIcon.Warning);
-            }
-            else if (d.IsCharging || level > DeviceViewModel.LowThreshold + 5)
-            {
-                _lowNotified.Remove(d.Id);
-            }
-
-            // Tam doldu
-            if (d.IsCharging && level >= 100)
-            {
-                if (_fullNotified.Add(d.Id) && !_firstRefresh)
-                    Balloon($"{name} tamamen şarj oldu", "Şarj kablosunu çıkarabilirsiniz.", Forms.ToolTipIcon.Info);
-            }
-            else if (!d.IsCharging) _fullNotified.Remove(d.Id);
-
-            // Şarja takıldı
-            if (hadPrev && prev == PowerState.Discharging && d.State == PowerState.Charging)
-                Balloon($"{name} şarj oluyor", $"Şu an %{level}.", Forms.ToolTipIcon.Info);
+            if (events.Any(e => e.Important && e.Tone == ToastTone.Bad)) System.Media.SystemSounds.Exclamation.Play();
+            else if (events.Any(e => e.Important)) System.Media.SystemSounds.Asterisk.Play();
         }
 
-        if (connected.Count > 0)
+        // Windows güncel pil değerini bağlantıdan birkaç sn sonra yazar: kısa süre sonra tekrar oku
+        if (events.Any(e => e.Live))
         {
-            _toast.ShowDevices(connected);
-            // Windows güncel pil değerini bağlantıdan birkaç sn sonra yazar: kısa süre sonra tekrar oku
             _connectRecheck.Stop();
             _connectRecheck.Start();
         }
@@ -312,7 +295,6 @@ public sealed class TrayController : IDisposable
         catch { }
     }
 
-    void Balloon(string title, string text, Forms.ToolTipIcon icon) => _tray.ShowBalloonTip(5000, title, text, icon);
 
     static string Truncate(string s) => s.Length <= 127 ? s : s[..124] + "…";
 

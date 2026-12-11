@@ -13,7 +13,7 @@
   :root {
     --bg: #141416; --card: #1e1e21; --line: rgba(255,255,255,.08);
     --text: #f2f2f4; --muted: #9a9aa2; --dim: #6e6e76;
-    --green: #34c759; --green-dark: #1fa84a; --blue: #4ca6ff;
+    --green: #34c759; --green-dark: #1fa84a; --blue: #4ca6ff; --amber: #ffb020; --red: #ff5a5f;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -62,6 +62,11 @@
   tr:last-child td { border-bottom: 0; }
   th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
   .note { color: var(--muted); font-size: 14.5px; margin-top: 12px; }
+  .split { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
+  .shot.side { margin: 0; max-width: none; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+  .tag { display: inline-block; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.07); border-radius: 6px; padding: 0 7px; margin-left: 4px; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } .shot.side { max-width: 340px; margin: 0 auto; } }
 
   ol { padding-left: 22px; margin: 0; }
   ol li { margin-bottom: 8px; }
@@ -106,10 +111,37 @@
     <div class="grid">
       <div class="card"><span class="ico">🔋</span><h3>Görev çubuğunda pil</h3><p>Simge, bağlı cihazlar arasındaki en düşük pil seviyesini gösterir.</p></div>
       <div class="card"><span class="ico">📋</span><h3>Tek tıkla tüm cihazlar</h3><p>Şarj oluyor, kapalı ya da son bilinen değer: hepsi tek panelde.</p></div>
-      <div class="card"><span class="ico">🔔</span><h3>Bağlanma bildirimi</h3><p>Cihazı açtığınızda ya da bağladığınızda “Bağlandı · %79” bildirimi.</p></div>
-      <div class="card"><span class="ico">⚠️</span><h3>Pil uyarıları</h3><p>Pil azalınca, şarj dolunca ve şarja takılınca haber verir.</p></div>
+      <div class="card"><span class="ico">🔔</span><h3>Bağlandı / koptu</h3><p>Cihazı açtığınızda, bağladığınızda ya da bağlantısı kesildiğinde haber verir.</p></div>
+      <div class="card"><span class="ico">🎨</span><h3>Renk değişince uyarı</h3><p>Pil yeşilden turuncuya, kırmızıya ya da kritik seviyeye düşünce bildirim.</p></div>
+      <div class="card"><span class="ico">⚡</span><h3>Şarj bildirimleri</h3><p>Şarja takıldı, tamamen doldu, şarjdan çıkarıldı; pili bitince de haber verir.</p></div>
       <div class="card"><span class="ico">🚀</span><h3>Windows ile başlar</h3><p>Açılışta otomatik başlar, arka planda sessizce çalışır.</p></div>
       <div class="card"><span class="ico">📦</span><h3>Kolay kurulum</h3><p>.NET ya da yönetici izni gerekmez; istediğiniz klasöre kurun.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Bildirimler</h2>
+    <div class="split">
+      <figure class="shot side">
+        <img src="alerts.png" alt="Bildirim örnekleri: Arctis Nova 5 tamamen şarj oldu %100, DeathAdder turuncu seviyeye düştü %49, Xbox kumandası pil kritik %9, Galaxy Buds2 Pro bağlantı kesildi" width="704" height="659" loading="lazy">
+      </figure>
+      <div>
+        <table>
+          <thead><tr><th>Ne zaman?</th><th>Bildirim</th></tr></thead>
+          <tbody>
+            <tr><td><span class="dot" style="background:var(--amber)"></span>%49’a düştü</td><td>Turuncu seviyeye düştü</td></tr>
+            <tr><td><span class="dot" style="background:var(--red)"></span>%20’ye düştü</td><td>Kırmızı seviye · şarja takın</td></tr>
+            <tr><td><span class="dot" style="background:var(--red)"></span>%10’a düştü</td><td>Pil kritik · hemen şarja takın <span class="tag">15 dk’da bir hatırlatır</span></td></tr>
+            <tr><td>Pil kritikken kapandı</td><td>Pili bitti · cihaz kapandı</td></tr>
+            <tr><td>Şarja takıldı</td><td>Şarja takıldı, ardından turuncu ve yeşil seviyeye çıkınca haber</td></tr>
+            <tr><td><span class="dot" style="background:var(--green)"></span>%100 oldu</td><td>Tamamen şarj oldu · kabloyu çıkarabilirsiniz</td></tr>
+            <tr><td>Kablo çıkarıldı</td><td>Şarjdan çıkarıldı / şarj tamamlanmadan çıkarıldı</td></tr>
+            <tr><td>Açıldı / bağlandı</td><td>Bağlandı · %79</td></tr>
+            <tr><td>Kapandı / koptu</td><td>Bağlantı kesildi</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Önemli bildirimler (pil azaldı, bitti, tamamen doldu) sesli ve daha uzun süre görünür. Her bildirim türü ve ses, simgeye sağ tıklayınca açılan menüden ayrı ayrı kapatılabilir.</p>
+      </div>
     </div>
   </section>
 
