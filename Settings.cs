@@ -18,6 +18,8 @@ public sealed class Settings
     public bool NotifyCharging { get; set; } = true;
     /// <summary>Önemli bildirimlerde (pil azaldı/bitti, tam doldu) ses çal.</summary>
     public bool Sound { get; set; } = true;
+    /// <summary>Açılışta ve 6 saatte bir GitHub'da yeni sürüm var mı diye bak.</summary>
+    public bool CheckUpdates { get; set; } = true;
 
     public static Settings Load()
     {

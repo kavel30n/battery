@@ -21,9 +21,12 @@ public partial class ToastWindow : Window
     static readonly TimeSpan ImportantDuration = TimeSpan.FromSeconds(9);
 
     public event EventHandler? Clicked;
+    /// <summary>Güncelleme kartına tıklandı.</summary>
+    public event EventHandler? UpdateClicked;
 
     readonly DispatcherTimer _hideTimer = new() { Interval = Duration };
     readonly List<DeviceEvent> _items = new();
+    UpdateViewModel? _update;
     bool _closing;
 
     public ToastWindow()
@@ -32,7 +35,22 @@ public partial class ToastWindow : Window
         _hideTimer.Tick += (_, _) => FadeOut();
         MouseEnter += (_, _) => _hideTimer.Stop();
         MouseLeave += (_, _) => { if (IsVisible) Restart(); };
-        MouseLeftButtonUp += (_, _) => { HideNow(); Clicked?.Invoke(this, EventArgs.Empty); };
+        MouseLeftButtonUp += (_, e) =>
+        {
+            bool onUpdate = (e.OriginalSource as FrameworkElement)?.DataContext is UpdateViewModel
+                         || (e.OriginalSource as FrameworkContentElement)?.DataContext is UpdateViewModel;
+            HideNow();
+            (onUpdate ? UpdateClicked : Clicked)?.Invoke(this, EventArgs.Empty);
+        };
+    }
+
+    /// <summary>Güncelleme kartını gösterir (cihaz kartlarının üstünde).</summary>
+    public void ShowUpdate(string title, string status, string badge)
+    {
+        bool wasVisible = IsVisible && !_closing;
+        if (!wasVisible) _items.Clear();
+        _update = new UpdateViewModel(title, status, badge);
+        Present(wasVisible, important: true);
     }
 
     /// <summary>Bağlanma bildirimi gösterir (--toast-test için).</summary>
@@ -47,16 +65,21 @@ public partial class ToastWindow : Window
         if (list.Count == 0) return;
 
         bool wasVisible = IsVisible && !_closing;
-        if (!wasVisible) _items.Clear();
+        if (!wasVisible) { _items.Clear(); _update = null; }
         foreach (var e in list)
         {
             _items.RemoveAll(x => x.Device.Id == e.Device.Id);
             _items.Add(e);
         }
+        Present(wasVisible, important: false);
+    }
+
+    void Present(bool wasVisible, bool important)
+    {
         Render();
 
         // Süre: açık kartlardan biri önemliyse uzun
-        var duration = _items.Any(e => e.Important) ? ImportantDuration : Duration;
+        var duration = important || _update != null || _items.Any(e => e.Important) ? ImportantDuration : Duration;
         if (_hideTimer.Interval != duration) _hideTimer.Interval = duration;
 
         _closing = false;
@@ -96,7 +119,13 @@ public partial class ToastWindow : Window
         if (changed) Render();
     }
 
-    void Render() => List.ItemsSource = _items.Select(e => new DeviceViewModel(e.Device, e.Status, e.Tone)).ToList();
+    void Render()
+    {
+        var list = new List<object>();
+        if (_update != null) list.Add(_update);
+        list.AddRange(_items.Select(e => new DeviceViewModel(e.Device, e.Status, e.Tone)));
+        List.ItemsSource = list;
+    }
 
     void Restart()
     {
@@ -116,6 +145,7 @@ public partial class ToastWindow : Window
     public void HideNow()
     {
         _hideTimer.Stop();
+        _update = null;
         _closing = false;
         BeginAnimation(OpacityProperty, null);
         Hide();
@@ -165,6 +195,16 @@ public partial class ToastWindow : Window
             new DeviceEvent(new DeviceStatus("d", "Galaxy Buds2 Pro", DeviceKind.Headset, 62, PowerState.Disconnected, true, "Bluetooth"),
                 "Bağlantı kesildi", ToastTone.Muted, NotifyCategory.Connection, 2),
         });
+        SaveImage(t, path);
+    }
+
+    /// <summary>Tasarım kontrolü için: güncelleme bildirimi örneğini PNG'ye çizer.</summary>
+    public static void SaveUpdatePreview(string path)
+    {
+        var t = new ToastWindow();
+        t._update = new UpdateViewModel("Şarj Durumu için güncelleme var", "Sürüm 1.2.0 yayınlandı · güncellemek için tıklayın", "v1.2.0");
+        t._items.Add(new DeviceEvent(new DeviceStatus("a", "SteelSeries Arctis Nova 5", DeviceKind.Headset, 79, PowerState.Discharging, true, "USB alıcı"),
+            "Bağlandı", ToastTone.Neutral, NotifyCategory.Connection, 1));
         SaveImage(t, path);
     }
 

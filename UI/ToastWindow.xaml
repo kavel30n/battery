@@ -1,6 +1,7 @@
 <Window x:Class="SarjTray.UI.ToastWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:SarjTray.UI"
         Title="Şarj Durumu"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" ShowActivated="False"
@@ -12,7 +13,37 @@
     <Window.Resources>
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-        <DataTemplate x:Key="ToastTemplate">
+        <!-- Güncelleme kartı: cihaz kartıyla aynı görünüm, mor vurgu -->
+        <DataTemplate DataType="{x:Type ui:UpdateViewModel}">
+            <Grid Margin="0,0,0,8">
+                <Border CornerRadius="12" Background="#1E1E21">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity="0.5"/>
+                    </Border.Effect>
+                </Border>
+                <Border CornerRadius="12" Background="#1E1E21" BorderBrush="#2AFFFFFF" BorderThickness="1" Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="34" Height="34" CornerRadius="17" Background="#447C4DFF" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource Icons}" FontSize="15"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="11,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding StatusText}" Foreground="#A98BFF" FontSize="11.5" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding Badge}" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="#A98BFF" VerticalAlignment="Center" TextAlignment="Right"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type ui:DeviceViewModel}">
             <Grid Margin="0,0,0,8">
                 <!-- Gölge yalnızca bu boş katmanda: yazılar bulanıklaşmasın -->
                 <Border CornerRadius="12" Background="#1E1E21">
@@ -67,6 +98,6 @@
         <Grid.RenderTransform>
             <TranslateTransform x:Name="Slide"/>
         </Grid.RenderTransform>
-        <ItemsControl x:Name="List" ItemTemplate="{StaticResource ToastTemplate}"/>
+        <ItemsControl x:Name="List"/>
     </Grid>
 </Window>

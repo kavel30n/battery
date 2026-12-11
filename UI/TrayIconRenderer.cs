@@ -17,7 +17,7 @@ public static class TrayIconRenderer
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
 
     static readonly Color Green = Color.FromArgb(0x22, 0xA8, 0x4A);
-    static readonly Color Amber = Color.FromArgb(0xF5, 0xA6, 0x23);
+    static readonly Color Amber = Color.FromArgb(0xE8, 0x86, 0x0C);
     static readonly Color Red = Color.FromArgb(0xE0, 0x34, 0x3A);
     static readonly Color Blue = Color.FromArgb(0x1A, 0x7F, 0xE0);
     static readonly Color Gray = Color.FromArgb(0x5A, 0x5A, 0x62);
@@ -44,6 +44,50 @@ public static class TrayIconRenderer
         "..........", "........##", ".......###", "......###.", "##...###..",
         "###.###...", ".#####....", "..###.....", "...#......", "..........",
     };
+
+    /// <summary>Güncelleme simgesinin rengi (pil renklerinden ayırt edilsin diye mor).</summary>
+    static readonly Color Violet = Color.FromArgb(0x7C, 0x4D, 0xFF);
+
+    // Güncelleme simgesi: aşağı ok ve altında çizgi (indir), 10x12
+    static readonly string[] UpdateGlyph =
+    {
+        "....##....", "....##....", "....##....", "....##....", ".#..##..#.", "###.##.###",
+        ".########.", "..######..", "...####...", "....##....", "..........", "##########",
+    };
+
+    /// <summary>Yeni sürüm varken pil simgesiyle dönüşümlü gösterilen güncelleme simgesi.</summary>
+    public static Icon RenderUpdate()
+    {
+        int size = Math.Max(16, System.Windows.Forms.SystemInformation.SmallIconSize.Width);
+        using var bmp = DrawUpdate(size);
+        var h = bmp.GetHicon();
+        try { return (Icon)Icon.FromHandle(h).Clone(); }
+        finally { DestroyIcon(h); }
+    }
+
+    public static Bitmap DrawUpdate(int size)
+    {
+        int s = Math.Max(1, size / 16);
+        var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        using (var path = RoundedRect(new RectangleF(0, 0, size, size), 3f * s))
+        using (var brush = new SolidBrush(Violet))
+            g.FillPath(brush, path);
+
+        g.SmoothingMode = SmoothingMode.None;
+        g.PixelOffsetMode = PixelOffsetMode.None;
+        using var fg = new SolidBrush(Color.White);
+        int x0 = (size - UpdateGlyph[0].Length * s) / 2;
+        int y0 = (size - UpdateGlyph.Length * s) / 2;
+        for (int row = 0; row < UpdateGlyph.Length; row++)
+            for (int col = 0; col < UpdateGlyph[row].Length; col++)
+                if (UpdateGlyph[row][col] == '#')
+                    g.FillRectangle(fg, x0 + col * s, y0 + row * s, s, s);
+        return bmp;
+    }
 
     public static Color Background(int? level, bool charging) =>
         level is not int l ? Gray
@@ -80,7 +124,7 @@ public static class TrayIconRenderer
         // Rakamlar: kenar yumuşatma kapalı, düz piksel blokları
         g.SmoothingMode = SmoothingMode.None;
         g.PixelOffsetMode = PixelOffsetMode.None;
-        var fg = bg == Amber ? Color.FromArgb(0x1C, 0x1C, 0x1C) : Color.White;
+        var fg = Color.White;
         using var fgBrush = new SolidBrush(fg);
 
         var rows = new List<string[]>();

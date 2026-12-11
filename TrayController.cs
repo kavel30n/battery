@@ -40,6 +40,27 @@ public sealed class TrayController : IDisposable
     bool _firstRefresh = true;
     bool _refreshing;
 
+    // ---- Güncelleme ----
+    /// <summary>Açılıştan bu kadar sonra ilk denetim (açılışı yavaşlatmasın).</summary>
+    static readonly TimeSpan UpdateFirstCheck = TimeSpan.FromSeconds(20);
+    static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
+    /// <summary>Kullanıcı güncellemeyi yapmadıysa bildirim bu aralıkla tekrar gösterilir.</summary>
+    static readonly TimeSpan UpdateRemindInterval = TimeSpan.FromHours(24);
+    /// <summary>Simge dönüşümü: pil simgesi 4 sn, güncelleme simgesi 1,5 sn.</summary>
+    static readonly TimeSpan BatteryIconTime = TimeSpan.FromSeconds(4);
+    static readonly TimeSpan UpdateIconTime = TimeSpan.FromSeconds(1.5);
+
+    readonly DispatcherTimer _updateCheck = new() { Interval = UpdateFirstCheck };
+    readonly DispatcherTimer _iconBlink = new();
+    UpdateInfo? _update;
+    Version? _notifiedVersion;
+    DateTime _notifiedAt;
+    bool _showingUpdateIcon;
+    bool _installing;
+    int? _iconLevel;
+    bool _iconCharging;
+    string _deviceTooltip = "Şarj Durumu";
+
     public TrayController(bool showOnStart = false, bool menuOnStart = false)
     {
         _tray.Text = "Şarj Durumu";
@@ -52,6 +73,20 @@ public sealed class TrayController : IDisposable
         _popup.ExitRequested += (_, _) => Application.Current.Shutdown();
         _toast.Clicked += (_, _) => { if (!_popup.IsVisible) TogglePopup(); };
         _notifier.StateChanged += LogState;
+        _toast.UpdateClicked += (_, _) => _ = InstallUpdateAsync();
+
+        _updateCheck.Tick += async (_, _) =>
+        {
+            _updateCheck.Interval = UpdateCheckInterval;
+            if (_settings.CheckUpdates) await CheckForUpdateAsync(manual: false);
+        };
+        _updateCheck.Start();
+        _iconBlink.Tick += (_, _) =>
+        {
+            _showingUpdateIcon = !_showingUpdateIcon && _update != null;
+            _iconBlink.Interval = _showingUpdateIcon ? UpdateIconTime : BatteryIconTime;
+            ApplyIcon();
+        };
 
         // Cihaz takılıp çıkarılınca otomatik yenile
         var hwnd = new WindowInteropHelper(_popup).EnsureHandle();
@@ -105,6 +140,12 @@ public sealed class TrayController : IDisposable
         }
         if (_menu.Items.Count > 0) _menu.Items.Add(new Separator());
 
+        if (_update != null)
+        {
+            AddItem(_installing ? "Güncelleme indiriliyor…" : $"Güncelle: sürüm {_update.Version}", "", () => _ = InstallUpdateAsync());
+            _menu.Items.Add(new Separator());
+        }
+
         AddItem("Cihazları göster", "", TogglePopup);
         AddItem("Şimdi yenile", "", () => _ = RefreshAsync());
         _menu.Items.Add(new Separator());
@@ -120,6 +161,8 @@ public sealed class TrayController : IDisposable
         var auto = new MenuItem { Header = "Windows ile başlat", IsCheckable = true, IsChecked = AutoStart.IsEnabled() };
         auto.Click += (_, _) => AutoStart.Set(auto.IsChecked);
         _menu.Items.Add(auto);
+        AddToggle("Güncellemeleri otomatik denetle", () => _settings.CheckUpdates, v => _settings.CheckUpdates = v);
+        AddItem($"Güncellemeleri şimdi denetle (sürüm {UpdateChecker.Current})", "", () => _ = CheckForUpdateAsync(manual: true));
         _menu.Items.Add(new Separator());
         AddItem("Çıkış", "", () => Application.Current.Shutdown());
 
@@ -239,11 +282,9 @@ public sealed class TrayController : IDisposable
         var withLevel = devices.Where(d => d.Level != null && d.State is not (PowerState.Disconnected or PowerState.Off)).ToList();
         var lowest = withLevel.OrderBy(d => d.Level).FirstOrDefault();
 
-        var old = _icon;
-        _tray.Icon = _icon = TrayIconRenderer.Render(
-            lowest?.Level,
-            lowest?.IsCharging == true);
-        old?.Dispose();
+        _iconLevel = lowest?.Level;
+        _iconCharging = lowest?.IsCharging == true;
+        ApplyIcon();
 
         var sb = new StringBuilder();
         foreach (var d in devices.Where(d => d.State != PowerState.Disconnected))
@@ -251,7 +292,88 @@ public sealed class TrayController : IDisposable
             if (sb.Length > 0) sb.Append('\n');
             sb.Append(DeviceViewModel.ShortName(d.Name)).Append(": ").Append(Describe(d));
         }
-        _tray.Text = Truncate(sb.Length == 0 ? "Şarj Durumu — cihaz yok" : sb.ToString());
+        _deviceTooltip = sb.Length == 0 ? "Şarj Durumu — cihaz yok" : sb.ToString();
+        ApplyTooltip();
+    }
+
+    /// <summary>Güncelleme varsa ve sırası geldiyse güncelleme simgesini, yoksa pil simgesini çizer.</summary>
+    void ApplyIcon()
+    {
+        var old = _icon;
+        _tray.Icon = _icon = _update != null && _showingUpdateIcon
+            ? TrayIconRenderer.RenderUpdate()
+            : TrayIconRenderer.Render(_iconLevel, _iconCharging);
+        old?.Dispose();
+    }
+
+    void ApplyTooltip() =>
+        _tray.Text = Truncate(_update != null ? $"Güncelleme var: sürüm {_update.Version}\n{_deviceTooltip}" : _deviceTooltip);
+
+    // ---------- Güncelleme ----------
+
+    async Task CheckForUpdateAsync(bool manual)
+    {
+        try
+        {
+            var info = await UpdateChecker.CheckAsync();
+            SetUpdate(info);
+            if (info == null)
+            {
+                if (manual) _toast.ShowUpdate("Şarj Durumu güncel", $"Kullandığınız sürüm ({UpdateChecker.Current}) en son sürüm.", "✓");
+                return;
+            }
+            var now = DateTime.Now;
+            if (manual || info.Version != _notifiedVersion || now - _notifiedAt >= UpdateRemindInterval)
+            {
+                _notifiedVersion = info.Version;
+                _notifiedAt = now;
+                _toast.ShowUpdate("Şarj Durumu için güncelleme var",
+                    $"Sürüm {info.Version} yayınlandı · güncellemek için tıklayın", $"v{info.Version}");
+                if (_settings.Sound) System.Media.SystemSounds.Asterisk.Play();
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            if (manual) _toast.ShowUpdate("Güncelleme denetlenemedi", "İnternet bağlantınızı kontrol edip tekrar deneyin.", "!");
+        }
+    }
+
+    void SetUpdate(UpdateInfo? info)
+    {
+        _update = info;
+        if (info != null)
+        {
+            if (!_iconBlink.IsEnabled) { _showingUpdateIcon = false; _iconBlink.Interval = BatteryIconTime; _iconBlink.Start(); }
+        }
+        else
+        {
+            _iconBlink.Stop();
+            _showingUpdateIcon = false;
+            ApplyIcon();
+        }
+        ApplyTooltip();
+    }
+
+    async Task InstallUpdateAsync()
+    {
+        if (_update is not UpdateInfo info || _installing) return;
+        _installing = true;
+        try
+        {
+            if (info.DownloadUrl == null) { UpdateChecker.OpenPage(info); return; }
+            _toast.ShowUpdate("Güncelleme indiriliyor…", $"Sürüm {info.Version} indirilip kurulacak. Uygulama kısa süre kapanıp yeniden açılacak.", $"v{info.Version}");
+            await UpdateChecker.DownloadAndInstallAsync(info);
+            // Kurulum uygulamayı zaten kapatır; dosya kilidi kalmasın diye biz de çıkalım
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            _toast.ShowUpdate("Güncelleme indirilemedi", "İndirme sayfası açılıyor; setup'ı oradan indirebilirsiniz.", "!");
+            try { UpdateChecker.OpenPage(info); } catch (Exception ex2) { App.Log(ex2); }
+        }
+        finally { _installing = false; }
     }
 
     void Notify(IReadOnlyList<DeviceStatus> devices)
@@ -301,6 +423,8 @@ public sealed class TrayController : IDisposable
     public void Dispose()
     {
         _poll.Stop();
+        _updateCheck.Stop();
+        _iconBlink.Stop();
         _tray.Visible = false;
         _tray.Dispose();
         _icon?.Dispose();

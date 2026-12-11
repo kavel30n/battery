@@ -91,6 +91,20 @@ public partial class App : Application
             return;
         }
 
+        // SarjTray.exe --update-preview <dosya.png> : güncelleme bildirimi örneğini çizer
+        int ui = Array.IndexOf(e.Args, "--update-preview");
+        if (ui >= 0 && ui + 1 < e.Args.Length)
+        {
+            UI.ToastWindow.SaveUpdatePreview(e.Args[ui + 1]);
+            Shutdown();
+            return;
+        }
+
+        // SarjTray.exe --fake-update 9.9.9 : GitHub yerine bu sürüm "yayınlanmış" sayılır (güncelleme bildirimini denemek için)
+        int fu = Array.IndexOf(e.Args, "--fake-update");
+        if (fu >= 0 && fu + 1 < e.Args.Length && Version.TryParse(e.Args[fu + 1], out var fake))
+            UpdateChecker.FakeVersion = fake;
+
         // SarjTray.exe --simulate : bildirim senaryolarını sahte okumalarla çalıştırıp konsola yazar (test için)
         if (e.Args.Contains("--simulate"))
         {

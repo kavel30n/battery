@@ -19,6 +19,7 @@ Tüm sürümler: [Releases](https://github.com/kavel30n/battery/releases) · Tan
 - Pil kritikken cihaz kapanırsa "Pili bitti" bildirimi
 - Şarja takıldı, turuncu/yeşil seviyeye çıktı, tamamen doldu, şarjdan çıkarıldı bildirimleri
 - Önemli bildirimlerde ses; her bildirim türü sağ tık menüsünden ayrı ayrı kapatılabilir
+- Otomatik güncelleme denetimi (açılışta ve 6 saatte bir): yeni sürüm varsa bildirim, tray simgesi mor güncelleme simgesiyle dönüşümlü gösterilir, tek tıkla indirilip kurulur
 - Windows açılışında otomatik başlatma
 - .NET kurulumu gerektirmez
 
@@ -59,6 +60,8 @@ Geliştirme için komut satırı seçenekleri:
 | `--toast-preview <png>` | Bildirim örneklerini PNG'ye çizer |
 | `--alerts-preview <png>` | Pil/şarj bildirimi örneklerini PNG'ye çizer |
 | `--simulate` | Bildirim senaryolarını sahte okumalarla dener |
+| `--fake-update <sürüm>` | GitHub yerine bu sürümü "yayınlanmış" sayar (güncelleme bildirimini denemek için) |
+| `--update-preview <png>` | Güncelleme bildirimi örneğini PNG'ye çizer |
 | `--icon-preview <png>` | Tray simgesi örneklerini PNG'ye çizer |
 | `--export-ico <ico>` | Uygulama simgesini üretir |
 | `--probe <dosya> <sn>` | Razer alıcısının ham yanıtlarını kaydeder |
