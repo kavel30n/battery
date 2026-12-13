@@ -43,7 +43,6 @@ Name: "desktopicon"; Description: "Masaüstüne kısayol oluştur"; GroupDescrip
 [Files]
 Source: "publish\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 ; Android uygulaması: bilgisayar QR sayfasından telefona sunar
-Source: "publish\SarjDurumu-Telefon.apk"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

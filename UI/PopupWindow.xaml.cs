@@ -15,6 +15,7 @@ public partial class PopupWindow : Window
 {
     public event EventHandler? RefreshRequested;
     public event EventHandler? ExitRequested;
+    public event EventHandler? SettingsRequested;
 
     /// <summary>Tray ikonuna tıklayınca kapanıp hemen tekrar açılmasını önlemek için.</summary>
     public DateTime LastHidden { get; private set; }
@@ -166,6 +167,8 @@ public partial class PopupWindow : Window
     void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke(this, EventArgs.Empty);
 
     void Exit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke(this, EventArgs.Empty);
+
+    void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
     void AutoStart_Click(object sender, RoutedEventArgs e) => AutoStart.Set(AutoStartBox.IsChecked == true);
 }

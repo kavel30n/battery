@@ -5,7 +5,9 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -14,16 +16,21 @@ using System.Threading.Tasks;
 namespace SarjTray.Phone;
 
 /// <summary>Telefonun son gönderdiği pil durumu.</summary>
-public sealed record PhoneReport(string Id, string Name, int Level, bool Charging, bool Full, DateTime Time);
+/// <param name="Web">Uygulamasız anlık mod: rapor telefonun tarayıcısındaki sayfadan geliyor (sayfa açık kaldıkça).</param>
+public sealed record PhoneReport(string Id, string Name, int Level, bool Charging, bool Full, DateTime Time, bool Web = false)
+{
+    public bool IsOnline(DateTime now) => now - Time < (Web ? PhoneServer.WebOfflineAfter : PhoneServer.OfflineAfter);
+}
 
 /// <summary>
 /// Aynı Wi-Fi'deki Android telefonlarla konuşan küçük HTTP sunucusu.
 /// <list type="bullet">
-/// <item>GET  /pair?t=…     QR kodun açtığı sayfa: uygulamayı indir + eşleştir düğmeleri</item>
-/// <item>GET  /app.apk?t=…  Android uygulaması (setup ile birlikte gelir)</item>
+/// <item>GET  /pair?t=…     QR kodun açtığı anlık mod sayfası: telefonun tarayıcısı, sayfa açık kaldıkça pili gönderir</item>
 /// <item>GET  /hello?t=…    Bağlantı denemesi</item>
 /// <item>POST /report       Pil raporu (JSON, gizli anahtarla)</item>
 /// </list>
+/// Tarayıcının pil API'si yalnızca HTTPS sayfada çalıştığı için aynı port hem HTTP hem HTTPS konuşur: ilk bayt
+/// TLS el sıkışmasıysa kendinden imzalı sertifikayla HTTPS. Önceden kurulmuş Android uygulaması HTTP ile çalışmaya devam eder.
 /// Ayrıca UDP 47801'de "SARJDURUMU?&lt;pc&gt;" sorusuna yanıt verir: bilgisayarın IP'si
 /// değişirse telefon onu yayın mesajıyla yeniden bulur.
 /// </summary>
@@ -32,9 +39,10 @@ public sealed class PhoneServer : IDisposable
     public const int BasePort = 47800;
     public const int DiscoveryPort = 47801;
     public const string AppPackage = "com.sarjdurumu.telefon";
-    public const string ApkFileName = "SarjDurumu-Telefon.apk";
     /// <summary>Telefon bu kadar süre rapor göndermezse "bağlı değil" sayılır (telefon 3 dk'da bir yoklama gönderir).</summary>
     public static readonly TimeSpan OfflineAfter = TimeSpan.FromMinutes(12);
+    /// <summary>Anlık mod sayfası 20 sn'de bir gönderir; sayfa kapanınca ya da telefon kilitlenince bu süre sonra "bağlı değil".</summary>
+    public static readonly TimeSpan WebOfflineAfter = TimeSpan.FromSeconds(75);
 
     readonly Func<string> _token;
     readonly string _pcId;
@@ -66,14 +74,7 @@ public sealed class PhoneServer : IDisposable
 
     public static string PcName => Environment.MachineName;
 
-    public static string? ApkPath
-    {
-        get
-        {
-            var p = Path.Combine(AppContext.BaseDirectory, ApkFileName);
-            return File.Exists(p) ? p : null;
-        }
-    }
+    X509Certificate2? _cert;
 
     public void Start()
     {
@@ -94,6 +95,8 @@ public sealed class PhoneServer : IDisposable
             catch (SocketException) { }
         }
         if (_tcp == null) { Error = "Telefon bağlantısı için boş port bulunamadı."; return; }
+        try { _cert ??= LocalCertificate.Get(); }
+        catch (Exception ex) { App.Log(ex); } // sertifikasız yalnızca HTTP (eski uygulama) çalışır
         _ = AcceptLoop(_tcp, _cts.Token);
 
         try
@@ -149,7 +152,7 @@ public sealed class PhoneServer : IDisposable
         return list.OrderByDescending(x => x.score).Select(x => x.ip).ToList();
     }
 
-    public string PairUrl(IPAddress host) => $"http://{host}:{Port}/pair?t={_token()}";
+    public string PairUrl(IPAddress host) => $"{(_cert != null ? "https" : "http")}://{host}:{Port}/pair?t={_token()}";
 
     // ---------- UDP keşif ----------
 
@@ -188,7 +191,7 @@ public sealed class PhoneServer : IDisposable
         }
     }
 
-    sealed record Request(string Method, string Path, Dictionary<string, string> Query, Dictionary<string, string> Headers, byte[] Body, string RemoteIp);
+    sealed record Request(string Method, string Path, Dictionary<string, string> Query, Dictionary<string, string> Headers, byte[] Body, string RemoteIp, bool Tls);
 
     async Task Handle(TcpClient client)
     {
@@ -197,17 +200,35 @@ public sealed class PhoneServer : IDisposable
             try
             {
                 client.ReceiveTimeout = client.SendTimeout = 10000;
-                var stream = client.GetStream();
-                var req = await ReadRequest(stream, ((IPEndPoint)client.Client.RemoteEndPoint!).Address.ToString());
+                Stream stream = client.GetStream();
+                bool tls = false;
+                using (var peekCts = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+                {
+                    var first = new byte[1];
+                    int n = await client.Client.ReceiveAsync(first, SocketFlags.Peek, peekCts.Token);
+                    if (n == 0) return;
+                    if (first[0] == 0x16) // TLS ClientHello
+                    {
+                        if (_cert == null) return;
+                        var ssl = new SslStream(stream, leaveInnerStreamOpen: false);
+                        stream = ssl;
+                        await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = _cert }, peekCts.Token);
+                        tls = true;
+                    }
+                }
+                await using var _ = stream;
+                var req = await ReadRequest(stream, ((IPEndPoint)client.Client.RemoteEndPoint!).Address.ToString(), tls);
                 if (req == null) return;
                 await Route(req, stream);
             }
-            catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException) { }
+            // Telefon sertifika uyarısında beklerken bağlantıyı keser: bunlar olağan
+            catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException
+                                           or System.Security.Authentication.AuthenticationException) { }
             catch (Exception ex) { App.Log(ex); }
         }
     }
 
-    static async Task<Request?> ReadRequest(NetworkStream s, string remote)
+    static async Task<Request?> ReadRequest(Stream s, string remote, bool tls)
     {
         var buf = new byte[16 * 1024];
         int len = 0, headerEnd = -1;
@@ -251,7 +272,7 @@ public sealed class PhoneServer : IDisposable
                 int e = kv.IndexOf('=');
                 query[Uri.UnescapeDataString(e < 0 ? kv : kv[..e])] = e < 0 ? "" : Uri.UnescapeDataString(kv[(e + 1)..].Replace('+', ' '));
             }
-        return new Request(first[0].ToUpperInvariant(), path, query, headers, body, remote);
+        return new Request(first[0].ToUpperInvariant(), path, query, headers, body, remote, tls);
     }
 
     static int IndexOf(byte[] buf, int len, ReadOnlySpan<byte> pattern) => buf.AsSpan(0, len).IndexOf(pattern);
@@ -261,21 +282,20 @@ public sealed class PhoneServer : IDisposable
     static bool CryptographicEquals(string a, string b) =>
         System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
 
-    async Task Route(Request r, NetworkStream s)
+    async Task Route(Request r, Stream s)
     {
         switch (r.Method, r.Path)
         {
             case ("GET", "/pair"):
                 if (!TokenOk(r.Query.GetValueOrDefault("t"))) { await Text(s, 403, "Bu QR kod artık geçerli değil. Bilgisayarda yeni QR kodu açın."); return; }
+                if (!r.Tls && _cert != null)
+                {
+                    // Pil API'si yalnızca HTTPS'te çalışır: aynı adrese HTTPS ile yönlendir
+                    string host = r.Headers.GetValueOrDefault("Host") ?? $"{LocalAddresses().FirstOrDefault()}:{Port}";
+                    await Send(s, 302, "text/plain", Array.Empty<byte>(), $"Location: https://{host}/pair?t={_token()}\r\n");
+                    return;
+                }
                 await Send(s, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(PairPage(r)));
-                return;
-
-            case ("GET", "/app.apk"):
-                if (!TokenOk(r.Query.GetValueOrDefault("t"))) { await Text(s, 403, "Yetkisiz"); return; }
-                if (ApkPath is not string apk) { await Text(s, 404, "Uygulama dosyası bulunamadı."); return; }
-                var bytes = await File.ReadAllBytesAsync(apk);
-                await Send(s, 200, "application/vnd.android.package-archive", bytes,
-                    $"Content-Disposition: attachment; filename=\"{ApkFileName}\"\r\n");
                 return;
 
             case ("GET", "/hello"):
@@ -293,7 +313,7 @@ public sealed class PhoneServer : IDisposable
         }
     }
 
-    async Task HandleReport(Request r, NetworkStream s)
+    async Task HandleReport(Request r, Stream s)
     {
         JsonElement j;
         try { j = JsonDocument.Parse(r.Body).RootElement; }
@@ -316,7 +336,8 @@ public sealed class PhoneServer : IDisposable
         if (name.Length > 60) name = name[..60];
         bool charging = j.TryGetProperty("charging", out var c) && c.ValueKind == JsonValueKind.True;
         bool full = j.TryGetProperty("full", out var f) && f.ValueKind == JsonValueKind.True;
-        var report = new PhoneReport(id, name, Math.Clamp(level, 0, 100), charging, full, DateTime.Now);
+        bool web = j.TryGetProperty("web", out var w) && w.ValueKind == JsonValueKind.True;
+        var report = new PhoneReport(id, name, Math.Clamp(level, 0, 100), charging, full, DateTime.Now, web);
         _reports[id] = report;
         await Json(s, 200, new { ok = true, pc = PcName, id = _pcId, port = Port });
         Reported?.Invoke(report);
@@ -328,50 +349,149 @@ public sealed class PhoneServer : IDisposable
         var hosts = new List<string>();
         if (r.Headers.TryGetValue("Host", out var hostHeader)) hosts.Add(hostHeader.Split(':')[0]);
         hosts.AddRange(LocalAddresses().Select(a => a.ToString()).Where(a => !hosts.Contains(a)));
-        string first = hosts.FirstOrDefault() ?? "";
         string token = _token();
-        string apkUrl = $"http://{first}:{Port}/app.apk?t={token}";
+        // Önceden kurulmuş Android uygulaması olanlar için: uygulamayla (arka planda sürekli) eşleştirme bağlantısı
         string pairQuery = $"h={Uri.EscapeDataString(string.Join(",", hosts))}&p={Port}&t={token}&id={_pcId}&n={Uri.EscapeDataString(PcName)}";
-        string intent = $"intent://pair?{pairQuery}#Intent;scheme=sarjdurumu;package={AppPackage};S.browser_fallback_url={Uri.EscapeDataString(apkUrl)};end";
-        bool hasApk = ApkPath != null;
+        string intent = $"intent://pair?{pairQuery}#Intent;scheme=sarjdurumu;package={AppPackage};end";
+        string js(string v) => JsonSerializer.Serialize(v);
 
         return $$"""
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Şarj Durumu · telefon ekle</title>
+<meta name="theme-color" content="#141416">
+<title>Şarj Durumu · anlık mod</title>
 <style>
-body{margin:0;background:#141416;color:#f2f2f4;font:16px/1.5 system-ui,sans-serif;padding:28px 20px}
-h1{font-size:24px;margin:0 0 4px}.pc{color:#9a9aa2;margin:0 0 26px}
-.step{background:#1e1e21;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px;margin-bottom:14px}
-.step h2{font-size:16px;margin:0 0 6px}.step p{margin:0 0 14px;color:#9a9aa2;font-size:14.5px}
-a.btn{display:block;text-align:center;padding:14px;border-radius:12px;font-weight:600;text-decoration:none;color:#fff;background:#34c759}
-a.btn.alt{background:#2a2a2e}
-.note{color:#6e6e76;font-size:13px;margin-top:18px}
+*{box-sizing:border-box}
+body{margin:0;background:#141416;color:#f2f2f4;font:16px/1.5 system-ui,sans-serif;padding:28px 20px;max-width:520px;margin:0 auto}
+h1{font-size:22px;margin:0 0 2px}.pc{color:#9a9aa2;margin:0 0 22px;font-size:14.5px}
+.card{background:#1e1e21;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:20px;margin-bottom:14px}
+.level{font-size:64px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.bar{height:10px;border-radius:5px;background:#2a2a2e;margin:16px 0 12px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#34c759;border-radius:5px;transition:width .4s}
+.status{display:flex;align-items:center;gap:8px;color:#9a9aa2;font-size:14.5px}
+.dot{width:9px;height:9px;border-radius:50%;background:#6e6e76;flex:none}
+.dot.ok{background:#34c759}.dot.err{background:#ff5a5f}
+label{display:block;color:#9a9aa2;font-size:13px;margin-bottom:6px}
+input{width:100%;background:#141416;color:#f2f2f4;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:11px 12px;font:inherit}
+button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;font:inherit;font-weight:600;color:#fff;background:#2a2a2e}
+button.on{background:#34c759}
+.note{color:#6e6e76;font-size:13px;margin:16px 2px 0}
+.note a{color:#9a9aa2}
+.hide{display:none}
 </style></head><body>
 <h1>Şarj Durumu</h1>
 <p class="pc">Bilgisayar: {{WebUtility.HtmlEncode(PcName)}}</p>
-<div class="step"><h2>1. Uygulamayı kurun</h2>
-<p>Telefonunuzda Şarj Durumu uygulaması yoksa indirip kurun. Android “bilinmeyen uygulama” izni isteyebilir: tarayıcıya izin verin.</p>
-{{(hasApk ? $"<a class=\"btn alt\" href=\"{WebUtility.HtmlEncode(apkUrl)}\">Uygulamayı indir (APK)</a>" : "<p>Uygulama dosyası bu bilgisayarda bulunamadı.</p>")}}
+
+<div id="main" class="card">
+  <div class="level" id="lvl">–</div>
+  <div class="bar"><i id="fill"></i></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="st">Bağlanıyor…</span></div>
 </div>
-<div class="step"><h2>2. Eşleştirin</h2>
-<p>Uygulama kuruluysa düğmeye dokunun; telefonun pili bu bilgisayarda görünmeye başlar.</p>
-<a class="btn" href="{{WebUtility.HtmlEncode(intent)}}">Bu bilgisayarla eşleştir</a>
+
+<div id="unsupported" class="card hide">
+  <b>Bu tarayıcı pil bilgisini paylaşmıyor.</b>
+  <p class="note" style="margin:8px 0 0">Sayfayı Android'de Chrome, Edge ya da Samsung Internet ile açın. iPhone (Safari) ve Firefox pil bilgisini vermez.</p>
 </div>
-<p class="note">Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. Pil bilgisi yalnızca yerel ağda paylaşılır, internete gönderilmez.</p>
+
+<div class="card">
+  <label for="name">Bu telefonun adı (bilgisayarda böyle görünür)</label>
+  <input id="name" maxlength="40" autocomplete="off">
+  <button id="wake" type="button">Ekranı açık tut</button>
+</div>
+
+<p class="note">Anlık mod: pil durumu bu sayfa açık kaldıkça gönderilir. Sayfayı kapatırsanız ya da ekran kilitlenirse telefon bilgisayarda kısa süre sonra “bağlı değil” görünür; tekrar okutup açmanız yeterli. Pil bilgisi yalnızca yerel ağda paylaşılır.</p>
+<p class="note"><a href="{{WebUtility.HtmlEncode(intent)}}">Şarj Durumu uygulaması kuruluysa: uygulamayla eşleştir</a></p>
+
+<script>
+const TOKEN = {{js(token)}};
+const $ = id => document.getElementById(id);
+const rnd = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(16).slice(2) + Date.now().toString(16)).replace(/-/g, '').slice(0, 24);
+let id = localStorage.getItem('sarj-id'); if (!id) { id = 'web-' + rnd(); localStorage.setItem('sarj-id', id); }
+const nameBox = $('name');
+nameBox.value = localStorage.getItem('sarj-name') || 'Android telefon';
+if (!localStorage.getItem('sarj-name') && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues)
+  navigator.userAgentData.getHighEntropyValues(['model']).then(v => { if (v.model && !localStorage.getItem('sarj-name')) { nameBox.value = v.model; send(); } }).catch(() => {});
+nameBox.addEventListener('change', () => { const v = nameBox.value.trim(); if (v) localStorage.setItem('sarj-name', v); send(); });
+
+let battery = null, paired = false, busy = false, again = false;
+
+function status(text, cls) { $('st').textContent = text; $('dot').className = 'dot ' + (cls || ''); }
+function draw() {
+  const l = Math.round(battery.level * 100);
+  $('lvl').textContent = '%' + l;
+  const f = $('fill'); f.style.width = l + '%';
+  f.style.background = battery.charging || l >= 50 ? '#34c759' : l > 20 ? '#ffb020' : '#ff5a5f';
+}
+
+async function send() {
+  if (!battery) return;
+  if (busy) { again = true; return; }
+  busy = true;
+  draw();
+  const l = Math.round(battery.level * 100);
+  const body = { token: TOKEN, id, name: nameBox.value.trim() || 'Android telefon', level: l,
+                 charging: battery.charging, full: battery.charging && l >= 100, web: true };
+  if (!paired) body.pairing = true;
+  try {
+    const r = await fetch('/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      paired = true;
+      const t = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      status((battery.charging ? (l >= 100 ? 'Tam dolu' : 'Şarj oluyor') : 'Pil kullanılıyor') + ' · bilgisayara gönderildi ' + t, 'ok');
+    } else if (j.error === 'removed') {
+      paired = false; status('Bu telefon bilgisayarda kaldırıldı. Yeniden eklemek için QR kodu tekrar okutun.', 'err');
+    } else if (r.status === 401) {
+      status('QR kod artık geçerli değil. Bilgisayarda yeni QR kodu okutun.', 'err');
+    } else status('Bilgisayar yanıt vermedi (' + r.status + ').', 'err');
+  } catch (e) {
+    status('Bilgisayara ulaşılamıyor. Aynı Wi-Fi ağında mısınız?', 'err');
+  } finally {
+    busy = false;
+    if (again) { again = false; send(); }
+  }
+}
+
+// Ekranı açık tut (Wake Lock)
+let lock = null, wantLock = false;
+async function setLock(on) {
+  wantLock = on;
+  try {
+    if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; drawLock(); }); }
+    if (!on && lock) { await lock.release(); lock = null; }
+  } catch (e) { wantLock = false; }
+  drawLock();
+}
+function drawLock() { const b = $('wake'); b.classList.toggle('on', !!lock); b.textContent = lock ? 'Ekran açık tutuluyor ✓' : 'Ekranı açık tut'; }
+if (!navigator.wakeLock) $('wake').classList.add('hide');
+$('wake').addEventListener('click', () => setLock(!lock));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (wantLock) setLock(true); send(); } });
+
+if (!navigator.getBattery) {
+  $('main').classList.add('hide'); $('unsupported').classList.remove('hide');
+} else {
+  navigator.getBattery().then(b => {
+    battery = b;
+    b.addEventListener('levelchange', send);
+    b.addEventListener('chargingchange', send);
+    send();
+    setInterval(send, 20000);
+  }).catch(() => { $('main').classList.add('hide'); $('unsupported').classList.remove('hide'); });
+}
+</script>
 </body></html>
 """;
     }
 
-    static Task Text(NetworkStream s, int code, string text) =>
+    static Task Text(Stream s, int code, string text) =>
         Send(s, code, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(text));
 
-    static Task Json(NetworkStream s, int code, object o) =>
+    static Task Json(Stream s, int code, object o) =>
         Send(s, code, "application/json", JsonSerializer.SerializeToUtf8Bytes(o));
 
-    static async Task Send(NetworkStream s, int code, string type, byte[] body, string extraHeaders = "")
+    static async Task Send(Stream s, int code, string type, byte[] body, string extraHeaders = "")
     {
-        string reason = code switch { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", _ => "Error" };
+        string reason = code switch { 200 => "OK", 302 => "Found", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", _ => "Error" };
         var head = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 {code} {reason}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\n{extraHeaders}Connection: close\r\n\r\n");
         await s.WriteAsync(head);

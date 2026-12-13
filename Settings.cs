@@ -33,6 +33,13 @@ public sealed class Settings
     /// <summary>Kaldırılan telefonlar: QR ile yeniden eşleşene kadar raporları kabul edilmez.</summary>
     public System.Collections.Generic.List<string> RemovedPhones { get; set; } = new();
 
+    // ---- Cihaz listesi ----
+    /// <summary>Gizlenen cihazlar: panelde, tray simgesinde ve bildirimlerde yer almaz (Ayarlar'dan geri açılır).
+    /// Kimlik → ad (cihaz şu an bağlı değilken de listede gösterebilmek için).</summary>
+    public System.Collections.Generic.Dictionary<string, string> HiddenDevices { get; set; } = new();
+    /// <summary>Listeden silinen (telefon dışı) cihazlar: yeniden bağlanıp pil bildirene kadar görünmez.</summary>
+    public System.Collections.Generic.List<string> DeletedDevices { get; set; } = new();
+
     public static string NewToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
     public static Settings Load()

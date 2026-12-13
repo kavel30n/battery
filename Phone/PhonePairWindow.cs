@@ -50,7 +50,7 @@ public sealed class PhonePairWindow : Window
         root.Children.Add(new TextBlock { Text = "Telefonunuzu ekleyin", FontSize = 19, FontWeight = FontWeights.SemiBold });
         root.Children.Add(new TextBlock
         {
-            Text = "Telefonun kamerasıyla QR kodu okutun ve açılan sayfadaki adımları izleyin. Telefon bu bilgisayarla aynı Wi-Fi ağında olmalı (yalnızca Android).",
+            Text = "Telefonun kamerasıyla QR kodu okutun; uygulama kurmanız gerekmez. Telefon ilk açılışta bir kez güvenlik uyarısı gösterir: “Gelişmiş → siteye devam et” deyin. Pil, sayfa açık kaldıkça anlık gönderilir. Telefon bu bilgisayarla aynı Wi-Fi ağında olmalı (Android: Chrome, Edge, Samsung Internet).",
             Foreground = Muted, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 16),
         });
 
@@ -83,7 +83,7 @@ public sealed class PhonePairWindow : Window
         Reload();
     }
 
-    static Button MakeButton(string text, bool primary)
+    internal static Button MakeButton(string text, bool primary)
     {
         var b = new Button
         {

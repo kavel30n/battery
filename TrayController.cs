@@ -66,6 +66,11 @@ public sealed class TrayController : IDisposable
     readonly PhoneServer _phoneServer;
     PhonePairWindow? _pairWindow;
 
+    // ---- Ayarlar (cihaz gizle / sil) ----
+    SettingsWindow? _settingsWindow;
+    /// <summary>Silindikten sonra bağlantısı kesik görülen cihazlar: yeniden bağlanınca listeye geri döner.</summary>
+    readonly HashSet<string> _deletedSeenInactive = new();
+
     public TrayController(bool showOnStart = false, bool menuOnStart = false)
     {
         _tray.Text = "Şarj Durumu";
@@ -76,6 +81,8 @@ public sealed class TrayController : IDisposable
 
         _popup.RefreshRequested += async (_, _) => await RefreshAsync();
         _popup.ExitRequested += (_, _) => Application.Current.Shutdown();
+        _popup.SettingsRequested += (_, _) => ShowSettingsWindow();
+        _manager.Filter = IsVisible;
         _toast.Clicked += (_, _) => { if (!_popup.IsVisible) TogglePopup(); };
         _notifier.StateChanged += LogState;
         _toast.UpdateClicked += (_, _) => _ = InstallUpdateAsync();
@@ -165,6 +172,7 @@ public sealed class TrayController : IDisposable
 
         AddItem("Cihazları göster", "", TogglePopup);
         AddItem(_settings.Phones.Count == 0 ? "Telefon ekle (QR kod)…" : "Telefonlar…", "", ShowPairWindow);
+        AddItem("Ayarlar (cihazları gizle / sil)…", "\uE713", ShowSettingsWindow);
         AddItem("Şimdi yenile","", () => _ = RefreshAsync());
         _menu.Items.Add(new Separator());
 
@@ -279,6 +287,7 @@ public sealed class TrayController : IDisposable
             Notify(devices);
             _toast.Refresh(devices);
             _popup.Update(devices, _manager.LastUpdated);
+            _settingsWindow?.Reload();
         }
         catch (Exception ex)
         {
@@ -338,13 +347,13 @@ public sealed class TrayController : IDisposable
         {
             reports.TryGetValue(id, out var r);
             string name = r?.Name ?? savedName;
-            if (r != null && now - r.Time < PhoneServer.OfflineAfter)
+            if (r != null && r.IsOnline(now))
             {
                 var state = r.Full ? PowerState.Full : r.Charging ? PowerState.Charging : PowerState.Discharging;
-                yield return new DeviceStatus("phone:" + id, name, DeviceKind.Phone, r.Level, state, true, "Wi-Fi");
+                yield return new DeviceStatus("phone:" + id, name, DeviceKind.Phone, r.Level, state, true, r.Web ? "Wi-Fi · anlık" : "Wi-Fi");
             }
             else
-                yield return new DeviceStatus("phone:" + id, name, DeviceKind.Phone, null, PowerState.Disconnected, true, "Wi-Fi");
+                yield return new DeviceStatus("phone:" + id, name, DeviceKind.Phone, null, PowerState.Disconnected, true, r?.Web == true ? "Wi-Fi · anlık" : "Wi-Fi");
         }
     }
 
@@ -396,14 +405,7 @@ public sealed class TrayController : IDisposable
                 _phoneServer.ForgetAll();
                 _ = RefreshAsync();
             },
-            remove: id =>
-            {
-                _settings.Phones.Remove(id);
-                if (!_settings.RemovedPhones.Contains(id)) _settings.RemovedPhones.Add(id);
-                _settings.Save();
-                _phoneServer.Block(id);
-                _ = RefreshAsync();
-            });
+            remove: RemovePhone);
         _pairWindow.Closed += (_, _) => _pairWindow = null;
         _pairWindow.Show();
         _pairWindow.Activate();
@@ -417,10 +419,100 @@ public sealed class TrayController : IDisposable
         {
             reports.TryGetValue(p.Key, out var r);
             string status = r == null ? "Henüz rapor gelmedi (telefon aynı Wi-Fi'de mi?)"
-                : now - r.Time >= PhoneServer.OfflineAfter ? $"Bağlı değil · son %{r.Level}, {DeviceViewModel.Relative(r.Time)}"
+                : !r.IsOnline(now) ? $"Bağlı değil · son %{r.Level}, {DeviceViewModel.Relative(r.Time)}"
                 : $"%{r.Level}{(r.Full ? " · tam dolu" : r.Charging ? " · şarj oluyor" : "")} · {DeviceViewModel.Relative(r.Time)}";
             return (p.Key, r?.Name ?? p.Value, status);
         }).ToList();
+    }
+
+    void RemovePhone(string id)
+    {
+        _settings.Phones.Remove(id);
+        _settings.HiddenDevices.Remove("phone:" + id);
+        if (!_settings.RemovedPhones.Contains(id)) _settings.RemovedPhones.Add(id);
+        _settings.Save();
+        _phoneServer.Block(id);
+        _manager.Forget("phone:" + id);
+        _ = RefreshAsync();
+    }
+
+    // ---------- Ayarlar: cihaz gizle / sil ----------
+
+    /// <summary>Gizlenen cihazlar hiç görünmez; silinen cihaz bağlantısı kesilip yeniden bağlanınca geri gelir.</summary>
+    bool IsVisible(DeviceStatus d)
+    {
+        if (_settings.HiddenDevices.ContainsKey(d.Id)) return false;
+        if (!_settings.DeletedDevices.Contains(d.Id)) return true;
+        if (!d.IsActive) { _deletedSeenInactive.Add(d.Id); return false; }
+        if (!_deletedSeenInactive.Remove(d.Id)) return false;
+        _settings.DeletedDevices.Remove(d.Id);
+        _settings.Save();
+        return true;
+    }
+
+    void ShowSettingsWindow()
+    {
+        _popup.HidePopup();
+        if (_settingsWindow != null) { _settingsWindow.Activate(); return; }
+        _settingsWindow = new SettingsWindow(DeviceSettings, SetHidden, DeleteDevice, ShowPairWindow);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    IReadOnlyList<DeviceSetting> DeviceSettings()
+    {
+        var list = new List<DeviceSetting>();
+        var seen = new HashSet<string>();
+        foreach (var d in _manager.All)
+        {
+            if (_settings.DeletedDevices.Contains(d.Id) && !_settings.HiddenDevices.ContainsKey(d.Id)) continue;
+            seen.Add(d.Id);
+            bool phone = d.Id.StartsWith("phone:");
+            string status = d.State == PowerState.Disconnected
+                ? (d.Level is int l ? $"bağlı değil · son %{l}" : "bağlı değil")
+                : Describe(d);
+            list.Add(new DeviceSetting(d.Id, d.Name, status, d.Source, _settings.HiddenDevices.ContainsKey(d.Id),
+                CanDelete: true,
+                DeleteHint: phone ? "Telefonun eşleşmesini kaldır"
+                    : d.IsActive ? "Listeden kaldırır ve son bilinen değeri unutur; cihaz kapanıp yeniden bağlandığında tekrar görünür."
+                    : "Listeden kaldırır ve son bilinen değeri unutur; cihaz yeniden bağlandığında tekrar görünür.",
+                IsPhone: phone));
+        }
+        // Şu an görülmeyen gizli cihazlar (ör. alıcısı çıkarılmış): yine de geri açılabilsin
+        foreach (var (id, name) in _settings.HiddenDevices)
+            if (seen.Add(id))
+                list.Add(new DeviceSetting(id, name, "şu an görülmüyor", "", true, CanDelete: false, DeleteHint: "", IsPhone: id.StartsWith("phone:")));
+        return list;
+    }
+
+    void SetHidden(DeviceSetting d, bool hidden)
+    {
+        if (hidden) _settings.HiddenDevices[d.Id] = d.Name;
+        else _settings.HiddenDevices.Remove(d.Id);
+        _settings.Save();
+        ApplyFilter();
+    }
+
+    void DeleteDevice(DeviceSetting d)
+    {
+        if (d.IsPhone) { RemovePhone(d.Id["phone:".Length..]); return; }
+        _settings.HiddenDevices.Remove(d.Id);
+        if (!_settings.DeletedDevices.Contains(d.Id)) _settings.DeletedDevices.Add(d.Id);
+        _settings.Save();
+        _deletedSeenInactive.Remove(d.Id);
+        _manager.Forget(d.Id);
+        ApplyFilter();
+    }
+
+    /// <summary>Gizle/sil sonrası paneli ve simgeyi okuma beklemeden günceller.</summary>
+    void ApplyFilter()
+    {
+        _manager.Reapply();
+        var devices = _manager.Current;
+        UpdateTray(devices);
+        _toast.Refresh(devices);
+        _popup.Update(devices, _manager.LastUpdated);
     }
 
     // ---------- Güncelleme ----------
@@ -541,6 +633,7 @@ public sealed class TrayController : IDisposable
         _iconBlink.Stop();
         _phoneServer.Dispose();
         _pairWindow?.Close();
+        _settingsWindow?.Close();
         _tray.Visible = false;
         _tray.Dispose();
         _icon?.Dispose();

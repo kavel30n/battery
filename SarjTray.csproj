@@ -11,7 +11,7 @@
     <RootNamespace>SarjTray</RootNamespace>
     <AssemblyName>SarjTray</AssemblyName>
     <Product>Şarj Durumu</Product>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
@@ -42,10 +42,6 @@
     <PackageReference Include="QRCoder" Version="1.7.0" />
   </ItemGroup>
 
-  <!-- Android uygulaması (phone-app klasöründe derlenir): bilgisayar QR sayfasından telefona sunar -->
-  <ItemGroup Condition="Exists('phone-app\dist\SarjDurumu-Telefon.apk')">
-    <None Include="phone-app\dist\SarjDurumu-Telefon.apk" Link="SarjDurumu-Telefon.apk" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-  </ItemGroup>
 
 </Project>
 

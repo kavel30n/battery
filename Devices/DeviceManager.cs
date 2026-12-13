@@ -22,11 +22,27 @@ public sealed class DeviceManager
     readonly SemaphoreSlim _gate = new(1, 1);
     readonly Dictionary<string, HistoryEntry> _history = LoadHistory();
 
+    /// <summary>Gösterilen cihazlar (gizlenen/silinenler hariç): panel, tray simgesi ve bildirimler bunu kullanır.</summary>
     public IReadOnlyList<DeviceStatus> Current { get; private set; } = Array.Empty<DeviceStatus>();
+    /// <summary>Görülen tüm cihazlar, gizlenenler dahil (Ayarlar penceresi için).</summary>
+    public IReadOnlyList<DeviceStatus> All { get; private set; } = Array.Empty<DeviceStatus>();
     public DateTime LastUpdated { get; private set; }
 
     /// <summary>Okuyucuların dışındaki cihazlar (ör. Wi-Fi ile pil bildiren telefonlar).</summary>
     public Func<IEnumerable<DeviceStatus>>? ExtraDevices { get; set; }
+    /// <summary>false dönen cihaz Current'a girmez (gizlenen/silinen cihazlar).</summary>
+    public Func<DeviceStatus, bool>? Filter { get; set; }
+
+    /// <summary>Cihazın son bilinen pil değerini unutur.</summary>
+    public void Forget(string id)
+    {
+        if (_history.Remove(id)) SaveHistory();
+        All = All.Where(d => d.Id != id).ToList();
+        Current = Current.Where(d => d.Id != id).ToList();
+    }
+
+    /// <summary>Filtre değişince (gizle/göster) okuma yapmadan listeyi yeniden süzer.</summary>
+    public void Reapply() => Current = All.Where(d => Filter?.Invoke(d) != false).ToList();
 
     public async Task<IReadOnlyList<DeviceStatus>> RefreshAsync()
     {
@@ -83,11 +99,12 @@ public sealed class DeviceManager
             }
             if (changed) SaveHistory();
 
-            Current = list
+            All = list
                 .OrderBy(d => d.IsActive ? 0 : d.State == PowerState.Disconnected ? 2 : 1)
                 .ThenBy(d => d.Kind)
                 .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
+            Reapply();
             LastUpdated = now;
             return Current;
         }
